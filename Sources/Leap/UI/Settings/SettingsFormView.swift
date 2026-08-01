@@ -16,6 +16,11 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let positionPopup = NSPopUpButton()
     private let orientationPopup = NSPopUpButton()
     private let delayField = NSTextField()
+    private let enabledCheckbox = NSButton(
+        checkboxWithTitle: "Show on hold",
+        target: nil,
+        action: nil
+    )
 
     private let triggers = ["alt", "cmd", "ctrl", "shift"]
     private let positions = [
@@ -53,6 +58,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         positionPopup.selectItem(withTitle: config.cheatsheet?.position ?? "center")
         orientationPopup.selectItem(withTitle: config.cheatsheet?.orientation ?? "vertical")
         delayField.stringValue = String(config.cheatsheet?.delayMs ?? 150)
+        enabledCheckbox.state = (config.cheatsheet?.enabled ?? true) ? .on : .off
         table.reloadData()
     }
 
@@ -61,7 +67,8 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
             trigger: triggerPopup.titleOfSelectedItem,
             position: positionPopup.titleOfSelectedItem,
             orientation: orientationPopup.titleOfSelectedItem,
-            delayMs: Int(delayField.stringValue) ?? 150
+            delayMs: Int(delayField.stringValue) ?? 150,
+            enabled: enabledCheckbox.state == .on
         )
         let custom = terminalCommandField.stringValue.trimmingCharacters(in: .whitespaces)
         return Config(
@@ -79,6 +86,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         for popup in [terminalPopup, triggerPopup, positionPopup, orientationPopup] {
             popup.translatesAutoresizingMaskIntoConstraints = false
         }
+        enabledCheckbox.translatesAutoresizingMaskIntoConstraints = false
         terminalPopup.addItems(withTitles: TerminalApp.allCases.map(\.rawValue))
         triggerPopup.addItems(withTitles: triggers)
         positionPopup.addItems(withTitles: positions)
@@ -97,6 +105,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let cheatsheetRow = row([
             labeled("Trigger", triggerPopup), labeled("Position", positionPopup),
             labeled("Layout", orientationPopup), labeled("Delay (ms)", delayField),
+            enabledCheckbox,
         ])
 
         let sections: [NSView] = [

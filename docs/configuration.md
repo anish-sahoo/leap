@@ -106,6 +106,7 @@ position = "center"      # center (default) | top | bottom | left | right
                          #   | top-left | top-right | bottom-left | bottom-right
 orientation = "vertical" # vertical (default) | horizontal
 delayMs = 150            # debounce before showing (default 150)
+enabled = true           # false disables the overlay entirely (default true)
 ```
 
 The overlay always includes a Settings shortcut (`⌥,`) that opens the config

@@ -14,6 +14,7 @@ enum ConfigValidator {
         "position",
         "orientation",
         "delayMs",
+        "enabled",
     ]
     private static let actionTypes: Set<String> = ["app", "command", "script"]
     private static let triggers: Set<String> =

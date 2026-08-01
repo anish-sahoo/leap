@@ -93,4 +93,5 @@ struct CheatsheetConfig: Codable {
     var position: String? // "center" (default) | "top" | "bottom" | corners…
     var orientation: String? // "vertical" (default) | "horizontal"
     var delayMs: Int? // debounce before showing; default 150
+    var enabled: Bool? // false disables the overlay entirely; default true
 }

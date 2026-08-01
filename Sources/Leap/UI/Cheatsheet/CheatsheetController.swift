@@ -28,6 +28,7 @@ final class CheatsheetController {
     private var position: CheatsheetPosition = .center
     private var orientation: CheatsheetOrientation = .vertical
     private var debounce: TimeInterval = 0.15
+    private var isEnabled = true
 
     func start() {
         let handler: (NSEvent) -> Void = { [weak self] event in
@@ -56,6 +57,10 @@ final class CheatsheetController {
         position = CheatsheetPosition(config?.position)
         orientation = CheatsheetOrientation(config?.orientation)
         debounce = Double(config?.delayMs ?? 150) / 1000
+        isEnabled = config?.enabled ?? true
+        if !isEnabled {
+            dismiss()
+        }
     }
 
     /// Present immediately, ignoring the trigger. For development/preview only.
@@ -83,7 +88,7 @@ final class CheatsheetController {
     }
 
     private func scheduleShow() {
-        guard !isShown, pendingShow == nil, !slots.isEmpty else { return }
+        guard isEnabled, !isShown, pendingShow == nil, !slots.isEmpty else { return }
         let work = DispatchWorkItem { [weak self] in
             self?.pendingShow = nil
             self?.present()
