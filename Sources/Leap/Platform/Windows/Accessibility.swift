@@ -8,6 +8,10 @@ enum Accessibility {
         AXIsProcessTrusted()
     }
 
+    static func shouldRequestOnLaunch(isTrusted: Bool, hasCompletedOnboarding: Bool) -> Bool {
+        !isTrusted && !hasCompletedOnboarding
+    }
+
     /// Returns current trust; if untrusted, prompts the user (system dialog).
     @discardableResult
     static func requestIfNeeded() -> Bool {
