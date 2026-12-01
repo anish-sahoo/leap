@@ -5,69 +5,70 @@ import UniformTypeIdentifiers
 /// resulting slot on save, or nil on cancel.
 @MainActor
 final class SlotEditorSheet: NSWindowController {
+    /// What a slot does, in plain words.
+    enum Kind: String, CaseIterable {
+        case app, command, script
+
+        var menuTitle: String {
+            switch self {
+            case .app: "Open an app"
+            case .command: "Run a terminal command"
+            case .script: "Run a script file"
+            }
+        }
+
+        var targetTitle: String {
+            switch self {
+            case .app: "App"
+            case .command: "Command"
+            case .script: "Script"
+            }
+        }
+    }
+
     private let titleLabel = NSTextField(labelWithString: "")
     private let nameField = NSTextField()
     /// The slot's key; the shared modifier comes from General ▸ Hotkey.
     private let keyPopup = NSPopUpButton()
-    private let typeControl = NSSegmentedControl(
-        labels: ["App", "Command", "Script"],
-        trackingMode: .selectOne,
-        target: nil,
-        action: nil
-    )
-    /// Holds the target for every type; for apps it's hidden behind `appButton`.
-    private let targetField = NSTextField()
-    private lazy var browseButton = SettingsStyle.button(
-        "",
-        symbol: "folder",
-        target: self,
-        action: #selector(browse)
-    )
-    /// Shows the chosen app's icon and name; clicking it picks another app.
+    private let kindPopup = NSPopUpButton()
+    private let commandField = NSTextField()
     private lazy var appButton = SettingsStyle.button(
         "Choose App…",
         target: self,
-        action: #selector(browse)
+        action: #selector(chooseApp)
     )
-    private var targetWidth: NSLayoutConstraint?
-    private static let browseWidth: CGFloat = 36
-
+    private lazy var scriptButton = SettingsStyle.button(
+        "Choose Script…",
+        target: self,
+        action: #selector(chooseScript)
+    )
     private let errorLabel = NSTextField(labelWithString: "")
     private var form: FormGroup?
-
-    private static let types = ["app", "command", "script"]
     private static let targetRow = 3
 
-    private let editingID: String?
     private let original: Slot?
     private let modifier: String
     /// Keys other slots already use, mapped to their names.
     private let takenKeys: [String: String]
-    /// What was typed or picked for each type during this edit, so switching
-    /// type and back doesn't lose it (and an app path never shows as a command).
-    private var targets: [String: String] = [:]
-    private var shownType = "app"
+    /// Target picked or typed for each kind during this edit, so switching kind
+    /// and back doesn't lose it (and an app path never shows as a command).
+    private var targets: [Kind: String] = [:]
     private var completion: ((Slot?) -> Void)?
 
-    convenience init(slot: Slot?, modifier: String, takenKeys: [String: String]) {
+    init(slot: Slot?, modifier: String, takenKeys: [String: String]) {
+        original = slot
+        self.modifier = modifier
+        self.takenKeys = takenKeys
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        self.init(window: window, original: slot, modifier: modifier, takenKeys: takenKeys)
+        super.init(window: window)
         build()
         populate(from: slot)
-        typeChanged()
-    }
-
-    private init(window: NSWindow, original: Slot?, modifier: String, takenKeys: [String: String]) {
-        editingID = original?.id
-        self.original = original
-        self.modifier = modifier
-        self.takenKeys = takenKeys
-        super.init(window: window)
+        kindChanged()
     }
 
     @available(*, unavailable)
@@ -77,53 +78,25 @@ final class SlotEditorSheet: NSWindowController {
 
     func present(over parent: NSWindow, completion: @escaping (Slot?) -> Void) {
         self.completion = completion
-        titleLabel.stringValue = editingID == nil ? "Add Slot" : "Edit Slot"
+        titleLabel.stringValue = original == nil ? "Add Slot" : "Edit Slot"
         parent.beginSheet(window!)
     }
 
-    private var selectedType: String {
-        Self.types.indices.contains(typeControl.selectedSegment)
-            ? Self.types[typeControl.selectedSegment] : "app"
+    private var kind: Kind {
+        (kindPopup.selectedItem?.representedObject as? String).flatMap(Kind.init) ?? .app
     }
 
     // MARK: - Build
 
-    private func configureControls() {
-        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
-        typeControl.selectedSegment = 0
-        typeControl.target = self
-        typeControl.action = #selector(typeChanged)
-        configureKeyPopup()
-        nameField.placeholderString = "Optional"
-        for control: NSView in [nameField, keyPopup, typeControl, appButton] {
-            SettingsStyle.sized(control)
-        }
-        for field in [nameField, targetField] {
-            SettingsStyle.singleLine(field)
-        }
-        appButton.imagePosition = .imageLeading
-        appButton.lineBreakMode = .byTruncatingTail
-        typeControl.segmentDistribution = .fillEqually
-        browseButton.translatesAutoresizingMaskIntoConstraints = false
-        browseButton.widthAnchor.constraint(equalToConstant: Self.browseWidth).isActive = true
-        targetWidth = targetField.widthAnchor
-            .constraint(equalToConstant: SettingsStyle.controlWidth)
-        targetWidth?.isActive = true
-        errorLabel.font = .systemFont(ofSize: 11)
-        errorLabel.textColor = .systemRed
-        errorLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    }
-
     private func build() {
         guard let content = window?.contentView else { return }
         configureControls()
-        let targetRow = NSStackView(views: [targetField, browseButton, appButton])
-        targetRow.spacing = 8
+        let targets = NSStackView(views: [appButton, commandField, scriptButton])
         let form = FormGroup(rows: [
             ("Name", nameField),
             ("Key", keyPopup),
-            ("Type", typeControl),
-            ("Application", targetRow),
+            ("When pressed", kindPopup),
+            (Kind.app.targetTitle, targets),
         ])
         self.form = form
 
@@ -135,8 +108,8 @@ final class SlotEditorSheet: NSWindowController {
             target: self,
             action: #selector(save)
         )
-        let buttons = NSStackView(views: [errorLabel, cancel, save])
-        buttons.spacing = 8
+        let buttons = NSStackView(views: [errorLabel, SettingsStyle.buttonRow([cancel, save])])
+        buttons.spacing = 12
 
         let stack = NSStackView(views: [titleLabel, form, buttons])
         stack.orientation = .vertical
@@ -154,8 +127,42 @@ final class SlotEditorSheet: NSWindowController {
         ])
     }
 
-    /// Numbers, letters and F-keys. Keys another slot uses are shown (with
-    /// that slot's name) but can't be picked.
+    private func configureControls() {
+        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        nameField.placeholderString = "Optional"
+        commandField.placeholderString = "e.g. btop"
+        SettingsStyle.singleLine(nameField)
+        SettingsStyle.singleLine(commandField)
+        for kind in Kind.allCases {
+            kindPopup.addItem(withTitle: kind.menuTitle)
+            kindPopup.lastItem?.representedObject = kind.rawValue
+        }
+        kindPopup.target = self
+        kindPopup.action = #selector(kindChanged)
+        configureKeyPopup()
+        for control: NSView in [
+            nameField,
+            keyPopup,
+            kindPopup,
+            appButton,
+            commandField,
+            scriptButton,
+        ] {
+            SettingsStyle.sized(control)
+        }
+        for button in [appButton, scriptButton] {
+            button.imagePosition = .imageLeading
+            button.lineBreakMode = .byTruncatingMiddle
+        }
+        errorLabel.font = .systemFont(ofSize: 11)
+        errorLabel.textColor = .systemRed
+        errorLabel.lineBreakMode = .byTruncatingTail
+        errorLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        errorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    /// Numbers, letters and F-keys. Keys another slot, another app or macOS
+    /// already uses are listed with the reason but can't be picked.
     private func configureKeyPopup() {
         keyPopup.autoenablesItems = false
         for (index, group) in SlotKeys.groups.enumerated() {
@@ -163,19 +170,29 @@ final class SlotEditorSheet: NSWindowController {
                 keyPopup.menu?.addItem(.separator())
             }
             for key in group {
-                let title = key.uppercased()
-                let owner = takenKeys[key]
-                keyPopup.menu?.addItem(
-                    withTitle: owner.map { "\(title)  (\($0))" } ?? title,
-                    action: nil,
-                    keyEquivalent: ""
-                )
-                keyPopup.lastItem?.representedObject = key
-                keyPopup.lastItem?.isEnabled = owner == nil
+                let reason = unavailableReason(for: key)
+                let title = key.uppercased() + (reason.map { "  (\($0))" } ?? "")
+                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                item.representedObject = key
+                item.isEnabled = reason == nil
+                keyPopup.menu?.addItem(item)
             }
         }
-        if let free = keyPopup.itemArray.first(where: \.isEnabled) {
+        if let free = keyPopup.itemArray
+            .first(where: { $0.isEnabled && $0.representedObject != nil }) {
             keyPopup.select(free)
+        }
+    }
+
+    private func unavailableReason(for key: String) -> String? {
+        if let owner = takenKeys[key] {
+            return owner
+        }
+        guard let hotkey = Hotkey.parse(combo(for: key)) else { return nil }
+        switch HotkeyManager.shared.conflict(for: hotkey) {
+        case .system: return "used by macOS"
+        case .otherApp: return "used by another app"
+        case nil: return nil
         }
     }
 
@@ -184,66 +201,61 @@ final class SlotEditorSheet: NSWindowController {
         nameField.stringValue = slot.label ?? ""
         let key = SlotKeys.key(of: slot.hotkey)
         keyPopup.selectItem(at: keyPopup.indexOfItem(withRepresentedObject: key))
-        typeControl.selectedSegment = Self.types.firstIndex(of: slot.action.type) ?? 0
-        targets[slot.action.type] = slot.action.target ?? slot.action.body ?? ""
+        let kind = Kind(rawValue: slot.action.type) ?? .app
+        kindPopup.selectItem(at: kindPopup.indexOfItem(withRepresentedObject: kind.rawValue))
+        targets[kind] = slot.action.target ?? slot.action.body ?? ""
+        commandField.stringValue = targets[.command] ?? ""
     }
 
     // MARK: - Actions
 
-    @objc private func typeChanged() {
-        targets[shownType] = targetField.stringValue
-        shownType = selectedType
-        targetField.stringValue = targets[shownType] ?? ""
-        defer {
-            // Field + Browse together keep the shared control width.
-            let browseSpace = browseButton.isHidden ? 0 : Self.browseWidth + 8
-            targetWidth?.constant = SettingsStyle.controlWidth - browseSpace
-        }
-        let isApp = selectedType == "app"
-        targetField.isHidden = isApp
-        appButton.isHidden = !isApp
-        switch selectedType {
-        case "command":
-            form?.setTitle("Command", forRow: Self.targetRow)
-            targetField.placeholderString = "btop (runs in a terminal)"
-            browseButton.isHidden = true
-        case "script":
-            form?.setTitle("Script path", forRow: Self.targetRow)
-            targetField.placeholderString = "~/.config/leap/scripts/foo.sh"
-            browseButton.isHidden = false
-        default:
-            form?.setTitle("Application", forRow: Self.targetRow)
-            browseButton.isHidden = true
-            updateAppButton()
-        }
+    @objc private func kindChanged() {
+        appButton.isHidden = kind != .app
+        commandField.isHidden = kind != .command
+        scriptButton.isHidden = kind != .script
+        form?.setTitle(kind.targetTitle, forRow: Self.targetRow)
+        updatePickerTitles()
     }
 
-    @objc private func browse() {
+    @objc private func chooseApp() {
         let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        if selectedType == "app" {
-            panel.directoryURL = URL(fileURLWithPath: "/Applications")
-            panel.allowedContentTypes = [.application]
-        }
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
         if panel.runModal() == .OK, let url = panel.url {
-            targetField.stringValue = url.path
-            updateAppButton()
+            targets[.app] = url.path
+            updatePickerTitles()
         }
     }
 
-    private func updateAppButton() {
-        let path = targetField.stringValue
-        guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
-            appButton.title = "Choose App…"
-            appButton.image = nil
-            return
+    @objc private func chooseScript() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.shellScript] + ["sh", "zsh", "bash", "command"]
+            .compactMap { UTType(filenameExtension: $0) }
+        if panel.runModal() == .OK, let url = panel.url {
+            targets[.script] = url.path
+            updatePickerTitles()
         }
-        let icon = NSWorkspace.shared.icon(forFile: path)
-        icon.size = NSSize(width: 16, height: 16)
-        appButton.image = icon
-        appButton.title = FileManager.default.displayName(atPath: path)
-            .replacingOccurrences(of: ".app", with: "")
+    }
+
+    /// App button shows the app's icon and name; script button the file name.
+    private func updatePickerTitles() {
+        let app = targets[.app] ?? ""
+        if FileManager.default.fileExists(atPath: app) {
+            let icon = NSWorkspace.shared.icon(forFile: app)
+            icon.size = NSSize(width: 16, height: 16)
+            appButton.image = icon
+            appButton.title = SlotDescription.appName(atPath: app)
+        } else {
+            appButton.image = nil
+            appButton.title = "Choose App…"
+        }
+        let script = targets[.script] ?? ""
+        if original?.action.body != nil, script == original?.action.body {
+            scriptButton.title = "Inline script (edit in Advanced)"
+        } else {
+            scriptButton.title = script.isEmpty ? "Choose Script…" : (script as NSString)
+                .lastPathComponent
+        }
     }
 
     @objc private func cancel() {
@@ -251,6 +263,7 @@ final class SlotEditorSheet: NSWindowController {
     }
 
     @objc private func save() {
+        targets[.command] = commandField.stringValue
         guard let slot = buildSlot() else { return }
         finish(with: slot)
     }
@@ -275,22 +288,26 @@ extension SlotEditorSheet {
             return nil
         }
         let combo = combo(for: key)
-        guard let hotkey = Hotkey.parse(combo), HotkeyManager.shared.isAvailable(hotkey) else {
-            errorLabel.stringValue = "\(Hotkey.symbols(for: combo)) is already used by another app"
+        guard let hotkey = Hotkey.parse(combo),
+              HotkeyManager.shared.conflict(for: hotkey) == nil else {
+            errorLabel.stringValue = "\(Hotkey.symbols(for: combo)) is already in use"
             return nil
         }
-        let type = selectedType
-        let target = targetField.stringValue.trimmingCharacters(in: .whitespaces)
+        let target = (targets[kind] ?? "").trimmingCharacters(in: .whitespaces)
         guard !target.isEmpty else {
-            errorLabel.stringValue = type == "app" ? "Choose an app" : "This field is required"
+            errorLabel.stringValue = switch kind {
+            case .app: "Choose an app"
+            case .command: "Type a command"
+            case .script: "Choose a script"
+            }
             return nil
         }
         let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
         return Slot(
-            id: editingID ?? Self.makeID(name: name, key: key),
+            id: original?.id ?? Self.makeID(name: name, key: key),
             hotkey: combo,
             label: name.isEmpty ? nil : name,
-            action: action(type: type, target: target)
+            action: action(target: target)
         )
     }
 
@@ -305,10 +322,10 @@ extension SlotEditorSheet {
     }
 
     /// Keeps the original action's extras (name, interpreter, an inline script
-    /// body) unless the type or target changed.
-    private func action(type: String, target: String) -> SlotAction {
-        guard var action = original?.action, action.type == type else {
-            return SlotAction(type: type, target: target)
+    /// body) unless the kind or target changed.
+    private func action(target: String) -> SlotAction {
+        guard var action = original?.action, action.type == kind.rawValue else {
+            return SlotAction(type: kind.rawValue, target: target)
         }
         if action.body != nil, action.body == target {
             return action // inline script, unchanged

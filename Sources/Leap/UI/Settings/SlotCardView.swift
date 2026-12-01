@@ -29,7 +29,7 @@ final class SlotCardView: RoundedBox {
 
         let name = NSTextField(labelWithString: slot.displayName)
         name.font = .systemFont(ofSize: 13, weight: .medium)
-        let detail = NSTextField(labelWithString: Self.detail(for: slot))
+        let detail = NSTextField(labelWithString: SlotDescription.text(for: slot))
         detail.font = .systemFont(ofSize: 11)
         detail.textColor = .secondaryLabelColor
         detail.lineBreakMode = .byTruncatingMiddle
@@ -83,11 +83,6 @@ final class SlotCardView: RoundedBox {
         let config = NSImage.SymbolConfiguration(pointSize: size, weight: .regular)
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(config) ?? NSImage()
-    }
-
-    private static func detail(for slot: Slot) -> String {
-        let target = slot.action.target ?? slot.action.body ?? ""
-        return "\(slot.action.type.capitalized) · \(target)"
     }
 }
 
