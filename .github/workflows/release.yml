@@ -42,12 +42,20 @@ jobs:
     needs: guard
     runs-on: macos-26
     steps:
+      # Short-lived token for the leap-release-bot GitHub App. The app is on the
+      # main ruleset's bypass list, so the CHANGELOG commit can go straight to
+      # main (GITHUB_TOKEN's github-actions[bot] can't be given that bypass).
+      - name: Get release bot token
+        id: bot
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # tags + full history for git describe / changelog
-          # Deploy key with write access. It's on the main ruleset's bypass list,
-          # so the CHANGELOG commit below can go straight to main.
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          token: ${{ steps.bot.outputs.token }}
 
       - name: Compute next version
         id: ver
@@ -82,11 +90,14 @@ jobs:
       - name: Update CHANGELOG.md
         env:
           TAG: ${{ steps.ver.outputs.tag }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT: ${{ steps.bot.outputs.app-slug }}[bot]
         run: |
           git-cliff --tag "$TAG" --output CHANGELOG.md
           if ! git diff --quiet CHANGELOG.md; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            BOT_ID=$(gh api "/users/$BOT" --jq .id)
+            git config user.name "$BOT"
+            git config user.email "$BOT_ID+$BOT@users.noreply.github.com"
             git add CHANGELOG.md
             git commit -m "chore(release): $TAG"
             git push origin "HEAD:${GITHUB_REF_NAME}"

@@ -27,23 +27,25 @@ latest tag, then:
 1. Verifies the actor is a repo admin (otherwise it fails immediately).
 2. Computes the next tag from the latest one (`v0.0.0` + `major` → `v1.0.0`).
 3. Runs `mise run check` + `swift test`.
-4. Regenerates `CHANGELOG.md` (git-cliff) and commits it straight to `main`,
-   pushing with the release deploy key (see below).
+4. Regenerates `CHANGELOG.md` (git-cliff) and commits it straight to `main` as
+   the release bot (see below).
 5. Bundles `Leap.app`, then zips + builds a DMG + checksums.
 6. Tags the release commit and publishes a GitHub Release with generated notes.
 
-### Release deploy key
+### Release bot
 
 `main` only accepts changes through pull requests, so the changelog commit is
-pushed with a deploy key that's on the ruleset's bypass list:
+made by a small GitHub App, `leap-release-bot`, that's on the ruleset's bypass
+list. The workflow gets a short-lived token for it with
+`actions/create-github-app-token`.
 
-- **Deploy key** (Settings ▸ Deploy keys) with write access.
-- **`RELEASE_DEPLOY_KEY`** repository secret holding its private key; the
-  workflow checks out with it.
-- **Bypass list** of the "main branch restrictions" ruleset includes Deploy keys.
+- **App:** contents read and write on this repository only, no webhook.
+- **`RELEASE_APP_ID`:** repository variable with the app's ID.
+- **`RELEASE_APP_PRIVATE_KEY`:** repository secret with the app's private key.
+- **Bypass list** of the "main branch restrictions" ruleset includes the app.
 
-To rotate it, make a new key, replace the deploy key and the secret, and delete
-the old key.
+To rotate the key, generate a new private key in the app's settings, replace
+the secret, then delete the old key there.
 
 ### Access control
 
