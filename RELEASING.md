@@ -12,7 +12,7 @@ the single source of truth** — there is no version number hardcoded in source.
   `.app`'s `Info.plist`:
   - `CFBundleShortVersionString` = `X.Y.Z` (marketing version)
   - `CFBundleVersion` = commit count (monotonic build number)
-- The app shows this version in its menu-bar menu (see `AppVersion.swift`).
+- The app shows this version in Settings ▸ About tab (see `AppVersion.swift`).
 - Untagged local builds report `0.0.0` / `dev`.
 
 ## Cutting a release

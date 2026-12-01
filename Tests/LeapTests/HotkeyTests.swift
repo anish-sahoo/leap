@@ -32,7 +32,7 @@ struct HotkeyTests {
         #expect(hotkey.modifiers == UInt32(optionKey))
     }
 
-    @Test("rejects malformed input", arguments: ["", "alt+", "cmd+shift", "alt+z"])
+    @Test("rejects malformed input", arguments: ["", "alt+", "cmd+shift", "alt+space"])
     func rejectsGarbage(combo: String) {
         #expect(Hotkey.parse(combo) == nil)
     }

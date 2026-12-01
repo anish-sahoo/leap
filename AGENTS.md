@@ -5,7 +5,7 @@ Context for AI coding agents working in this repo. Humans: see
 
 ## What this is
 
-Leap — a macOS menu-bar hotkey launcher. Swift 6 + AppKit, SwiftPM, macOS 14+.
+Leap — a macOS menu-bar hotkey launcher. Swift 6 + AppKit, SwiftPM, macOS 26+ (Liquid Glass).
 Runs as a menu-bar accessory (no Dock icon).
 
 ## Commands

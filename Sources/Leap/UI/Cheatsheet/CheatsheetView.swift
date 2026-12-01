@@ -7,11 +7,12 @@ enum CheatsheetOrientation: String {
     }
 }
 
-/// Frosted-glass cheat sheet: a title, one clickable entry per slot
-/// (icon · name … shortcut), and a footer (the Settings shortcut).
+/// Cheat sheet panel: a title, one clickable entry per slot
+/// (icon · name … shortcut), and a footer (the Settings shortcut), drawn on
+/// Liquid Glass.
 /// Entries highlight on hover and invoke `onSelect` / `onSettings` on click.
 @MainActor
-final class CheatsheetView: NSVisualEffectView {
+final class CheatsheetView: NSView {
     struct Entry {
         let icon: NSImage
         let symbols: String
@@ -29,7 +30,8 @@ final class CheatsheetView: NSVisualEffectView {
         onSettings: @escaping () -> Void
     ) {
         super.init(frame: .zero)
-        configureAppearance()
+        let host = NSView()
+        installBackground(around: host)
 
         let root = NSStackView()
         root.orientation = .vertical
@@ -50,12 +52,12 @@ final class CheatsheetView: NSVisualEffectView {
         }
 
         root.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(root)
+        host.addSubview(root)
         NSLayoutConstraint.activate([
-            root.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-            root.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
-            root.topAnchor.constraint(equalTo: topAnchor, constant: 16),
-            root.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+            root.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 18),
+            root.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -18),
+            root.topAnchor.constraint(equalTo: host.topAnchor, constant: 16),
+            root.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -14),
         ])
         fullWidth.forEach { $0.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true }
     }
@@ -65,16 +67,24 @@ final class CheatsheetView: NSVisualEffectView {
         fatalError("not supported")
     }
 
-    private func configureAppearance() {
-        material = .hudWindow
-        blendingMode = .behindWindow
-        state = .active
-        isEmphasized = true
-        wantsLayer = true
-        layer?.cornerRadius = 16
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+    /// Puts `host` inside a Liquid Glass background that fills this view.
+    private func installBackground(around host: NSView) {
+        let background = NSGlassEffectView()
+        background.cornerRadius = 24
+        background.contentView = host
+        background.translatesAutoresizingMaskIntoConstraints = false
+        host.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(background)
+        NSLayoutConstraint.activate([
+            background.topAnchor.constraint(equalTo: topAnchor),
+            background.leadingAnchor.constraint(equalTo: leadingAnchor),
+            background.trailingAnchor.constraint(equalTo: trailingAnchor),
+            background.bottomAnchor.constraint(equalTo: bottomAnchor),
+            host.topAnchor.constraint(equalTo: background.topAnchor),
+            host.leadingAnchor.constraint(equalTo: background.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: background.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: background.bottomAnchor),
+        ])
     }
 
     private func bodyView(
@@ -142,32 +152,10 @@ final class CheatsheetView: NSVisualEffectView {
 
     private func entry(for slot: Slot) -> Entry {
         Entry(
-            icon: icon(for: slot),
+            icon: SlotIcon.image(for: slot, size: iconSize),
             symbols: Hotkey.symbols(for: slot.hotkey),
             label: slot.displayName
         )
-    }
-
-    private func icon(for slot: Slot) -> NSImage {
-        if slot.action.type == "app", let path = slot.action.target,
-           FileManager.default.fileExists(atPath: path) {
-            let image = NSWorkspace.shared.icon(forFile: path)
-            image.size = NSSize(width: iconSize, height: iconSize)
-            return image
-        }
-        return placeholderIcon(for: slot.action.type)
-    }
-
-    private func placeholderIcon(for type: String) -> NSImage {
-        let symbol = switch type {
-        case "script": "scroll"
-        case "command": "terminal"
-        default: "app.dashed"
-        }
-        let config = NSImage.SymbolConfiguration(pointSize: iconSize - 4, weight: .regular)
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
-        return image ?? NSImage()
     }
 
     // MARK: - Fields

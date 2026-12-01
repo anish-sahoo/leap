@@ -1,160 +1,272 @@
 import AppKit
 
-/// Settings window with three tabs: a form editor, a raw-TOML editor, and a
-/// live log view. Switching between form and TOML syncs the config both ways;
-/// leaving the TOML tab is blocked while the TOML is invalid.
+/// Settings window: General, Slots, Advanced and About as icon tabs in a
+/// preferences-style toolbar, with Revert and Save at the bottom right.
 @MainActor
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     /// Called after a successful save so the app can re-bind hotkeys.
     var onSaved: (() -> Void)?
 
-    private enum Tab: Int { case form, toml, logs }
+    enum Page: Int, CaseIterable {
+        case general, slots, advanced, about
 
-    private let segmented = NSSegmentedControl(
-        labels: ["Settings", "TOML", "Logs"],
-        trackingMode: .selectOne,
-        target: nil,
-        action: nil
-    )
+        var identifier: NSToolbarItem.Identifier {
+            NSToolbarItem.Identifier("page.\(rawValue)")
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .slots: "square.grid.2x2"
+            case .advanced: "gearshape.2"
+            case .about: "info.circle"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .general: "General"
+            case .slots: "Slots"
+            case .advanced: "Advanced"
+            case .about: "About"
+            }
+        }
+
+        /// About has nothing to save.
+        var hasSettings: Bool {
+            self != .about
+        }
+    }
+
     private let container = NSView()
-    private let formView = SettingsFormView()
-    private let tomlView = TOMLTabView()
-    private let logsView = LogTextView()
-    private let statusLabel = NSTextField(labelWithString: "")
-    private var current: Tab = .form
+    private let generalView = GeneralSettingsView()
+    private let slotsView = SlotsSettingsView()
+    private let advancedView = AdvancedSettingsView()
+    private let aboutView = AboutSettingsView()
+    private var pages: [Page: NSView] {
+        [.general: generalView, .slots: slotsView, .advanced: advancedView, .about: aboutView]
+    }
 
-    convenience init() {
+    private var buttonRow: NSStackView?
+    private var addSlotButton: NSButton?
+    private weak var saveButton: NSButton?
+    private var current: Page = .general
+    private var version = 1
+    /// General ▸ Hotkey as loaded; slots using it follow a change on save.
+    private var loadedTrigger = "alt"
+    private var keyMonitor: Any?
+
+    init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 600),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Leap Settings"
+        window.toolbarStyle = .preference
+        window.minSize = NSSize(width: 600, height: 480)
         window.isReleasedWhenClosed = false
-        self.init(window: window)
-        window.center()
+        super.init(window: window)
         build()
         loadFromDisk()
+        window.center()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("not supported")
+    }
+
+    /// Jump to a page by name, e.g. "about".
+    func show(pageNamed name: String) {
+        guard let page = Page.allCases.first(where: { $0.title.lowercased() == name.lowercased() })
+        else { return }
+        showPage(page)
+    }
+
+    override func showWindow(_ sender: Any?) {
+        super.showWindow(sender)
+        window?.makeFirstResponder(nil)
     }
 
     // MARK: - Layout
 
     private func build() {
-        guard let content = window?.contentView else { return }
-        segmented.selectedSegment = 0
-        segmented.target = self
-        segmented.action = #selector(tabChanged)
+        guard let window else { return }
+        connectPages()
 
-        let save = NSButton(title: "Save", target: self, action: #selector(save))
-        save.keyEquivalent = "\r"
-        let revert = NSButton(title: "Revert", target: self, action: #selector(loadFromDisk))
-        statusLabel.font = .systemFont(ofSize: 11)
-        statusLabel.textColor = .secondaryLabelColor
+        let revertButton = SettingsStyle.button(
+            "Revert",
+            target: self,
+            action: #selector(loadFromDisk)
+        )
+        let saveButton = SettingsStyle.button(
+            "Save",
+            prominent: true,
+            target: self,
+            action: #selector(save)
+        )
+        self.saveButton = saveButton
+        let row = SettingsStyle.buttonRow([revertButton, saveButton])
+        container.addSubview(row)
+        buttonRow = row
+        let add = slotsView.makeAddButton()
+        add.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(add)
+        addSlotButton = add
 
-        for view in [segmented, container, formView, tomlView, logsView, save, revert,
-                     statusLabel] {
+        for page in Page.allCases {
+            guard let view = pages[page] else { continue }
             view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+            NSLayoutConstraint.activate([
+                view.topAnchor.constraint(equalTo: container.topAnchor),
+                view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                view.bottomAnchor.constraint(equalTo: row.topAnchor, constant: -4),
+            ])
         }
-        content.addSubview(segmented)
-        content.addSubview(container)
-        content.addSubview(statusLabel)
-        content.addSubview(revert)
-        content.addSubview(save)
-        for tab in [formView, tomlView, logsView] {
-            container.addSubview(tab)
-            pin(tab, to: container)
-        }
-        tomlView.isHidden = true
-        logsView.isHidden = true
+        NSLayoutConstraint.activate([
+            row.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            row.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
+            add.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
+            add.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+        ])
+        window.contentView = container
 
-        layoutChrome(content: content, save: save, revert: revert)
+        let toolbar = NSToolbar(identifier: "LeapSettings")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconAndLabel
+        window.toolbar = toolbar
+
+        installSaveShortcut()
+        showPage(.general)
     }
 
-    private func layoutChrome(content: NSView, save: NSView, revert: NSView) {
-        NSLayoutConstraint.activate([
-            segmented.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
-            segmented.centerXAnchor.constraint(equalTo: content.centerXAnchor),
-            container.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 12),
-            container.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            container.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            save.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12),
-            save.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-            revert.centerYAnchor.constraint(equalTo: save.centerYAnchor),
-            revert.trailingAnchor.constraint(equalTo: save.leadingAnchor, constant: -8),
-            statusLabel.centerYAnchor.constraint(equalTo: save.centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            container.bottomAnchor.constraint(equalTo: save.topAnchor, constant: -10),
-        ])
+    private func connectPages() {
+        generalView.onTriggerChange = { [weak self] trigger in
+            self?.slotsView.liveModifier = trigger
+        }
+        advancedView.currentConfig = { [weak self] in self?.currentConfig() ?? ConfigStore.load() }
+        advancedView.onConfigReplaced = { [weak self] in
+            self?.loadFromDisk()
+            self?.onSaved?()
+        }
     }
 
-    private func pin(_ view: NSView, to parent: NSView) {
-        NSLayoutConstraint.activate([
-            view.topAnchor.constraint(equalTo: parent.topAnchor),
-            view.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: 8),
-            view.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: -8),
-            view.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
-        ])
+    /// ⌘S saves (the app has no main menu to carry the shortcut).
+    private func installSaveShortcut() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "s" else { return event }
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, event.window === self.window, self.current.hasSettings
+                else { return false }
+                self.save()
+                return true
+            }
+            return handled ? nil : event
+        }
+    }
+
+    // MARK: - Toolbar
+
+    func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
+        Page.allCases.map(\.identifier)
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    func toolbar(
+        _: NSToolbar,
+        itemForItemIdentifier id: NSToolbarItem.Identifier,
+        willBeInsertedIntoToolbar _: Bool
+    ) -> NSToolbarItem? {
+        guard let page = Page.allCases.first(where: { $0.identifier == id }) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: id)
+        item.label = page.title
+        item.image = NSImage(systemSymbolName: page.symbol, accessibilityDescription: page.title)
+        item.tag = page.rawValue
+        item.target = self
+        item.action = #selector(tabClicked(_:))
+        return item
+    }
+
+    @objc private func tabClicked(_ sender: NSToolbarItem) {
+        guard let page = Page(rawValue: sender.tag) else { return }
+        showPage(page)
+    }
+
+    private func showPage(_ page: Page) {
+        current = page
+        for (key, view) in pages {
+            view.isHidden = key != page
+        }
+        buttonRow?.isHidden = !page.hasSettings
+        addSlotButton?.isHidden = page != .slots
+        window?.toolbar?.selectedItemIdentifier = page.identifier
+        window?.title = page.title
+        // Don't leave a text field focused (and highlighted) on arrival.
+        window?.makeFirstResponder(nil)
     }
 
     // MARK: - Sync
 
     @objc private func loadFromDisk() {
         let config = ConfigStore.load()
-        formView.load(config)
-        tomlView.setText(ConfigStore.rawText())
-        segmented.selectedSegment = 0
-        showTab(.form)
-        setStatus("", isError: false)
+        version = config.version
+        loadedTrigger = config.cheatsheet?.trigger ?? "alt"
+        generalView.load(config)
+        slotsView.modifier = loadedTrigger
+        slotsView.liveModifier = loadedTrigger
+        slotsView.load(config.slots)
     }
 
-    @objc private func tabChanged() {
-        let target = Tab(rawValue: segmented.selectedSegment) ?? .form
-        guard target != current else { return }
-
-        // Leaving the TOML tab: parse it back into the (canonical) form; block
-        // the switch if the TOML is invalid.
-        if current == .toml {
-            do {
-                try formView.load(ConfigStore.validate(tomlView.text))
-            } catch {
-                segmented.selectedSegment = Tab.toml.rawValue
-                setStatus("Fix TOML errors before switching tabs", isError: true)
-                return
-            }
-        }
-        // Entering the TOML tab: regenerate it from the form.
-        if target == .toml, let text = try? ConfigStore.serialize(formView.currentConfig()) {
-            tomlView.setText(text)
-        }
-        showTab(target)
-    }
-
-    private func showTab(_ tab: Tab) {
-        current = tab
-        formView.isHidden = tab != .form
-        tomlView.isHidden = tab != .toml
-        logsView.isHidden = tab != .logs
+    private func currentConfig() -> Config {
+        let trigger = generalView.trigger
+        var config = Config(
+            version: version,
+            slots: slotsView.slots.map { slot in
+                var slot = slot
+                slot.hotkey = SlotKeys.retarget(slot.hotkey, from: loadedTrigger, to: trigger)
+                return slot
+            },
+            cheatsheet: nil,
+            terminal: nil,
+            terminalCommand: nil
+        )
+        generalView.apply(to: &config)
+        return config
     }
 
     // MARK: - Save
 
     @objc private func save() {
         do {
-            if current == .toml {
-                try ConfigStore.writeRaw(tomlView.text)
-            } else {
-                try ConfigStore.save(formView.currentConfig())
-            }
-            setStatus("Saved ✓  bindings reloaded", isError: false)
+            try ConfigStore.save(currentConfig())
+            confirmSaved()
             onSaved?()
         } catch {
-            setStatus("✗ \(error.localizedDescription)", isError: true)
+            guard let window else { return }
+            let alert = NSAlert()
+            alert.messageText = "Couldn't save settings"
+            alert.informativeText = error.localizedDescription
+            alert.alertStyle = .warning
+            alert.beginSheetModal(for: window)
         }
     }
 
-    private func setStatus(_ text: String, isError: Bool) {
-        statusLabel.stringValue = text
-        statusLabel.textColor = isError ? .systemRed : .secondaryLabelColor
+    /// Briefly relabels the Save button as confirmation.
+    private func confirmSaved() {
+        saveButton?.title = "Saved"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.saveButton?.title = "Save"
+        }
     }
 }
