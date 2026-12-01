@@ -4,8 +4,9 @@ import Carbon.HIToolbox
 /// Menu-bar-resident app: loads config, registers global hotkeys, and runs the
 /// launch/focus/cycle behavior (or a script/command) when one is pressed.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
+    private var accessibilityItem: NSMenuItem?
     private var config = Config.starter
     private var settingsController: SettingsWindowController?
     private let dispatcher = ActionDispatcher(windows: AXWindowController())
@@ -67,12 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Settings…", action: #selector(editConfig), keyEquivalent: ",")
             .target = self
-        menu.addItem(
-            withTitle: "Accessibility Permission…",
+        accessibilityItem = menu.addItem(
+            withTitle: "Accessibility Access",
             action: #selector(openAccessibility),
             keyEquivalent: ""
         )
-        .target = self
+        accessibilityItem?.target = self
         let loginItem = menu.addItem(
             withTitle: "Start at Login",
             action: #selector(toggleLoginItem),
@@ -85,7 +86,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .target = self
         menu.addItem(withTitle: "Quit Leap", action: #selector(quit), keyEquivalent: "q")
             .target = self
+        menu.delegate = self
         statusItem.menu = menu
+    }
+
+    /// Refresh the Accessibility item each time the menu opens: a checkmark when
+    /// Leap has access, otherwise a prompt to allow it.
+    func menuNeedsUpdate(_: NSMenu) {
+        let trusted = Accessibility.isTrusted
+        accessibilityItem?.state = trusted ? .on : .off
+        accessibilityItem?.title = trusted ? "Accessibility Access" : "Allow Accessibility Access…"
     }
 
     // MARK: - Actions

@@ -58,7 +58,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 660),
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -87,6 +87,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     override func showWindow(_ sender: Any?) {
         super.showWindow(sender)
         window?.makeFirstResponder(nil)
+        generalView.refreshAccessibility()
     }
 
     // MARK: - Layout
@@ -144,6 +145,14 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     private func connectPages() {
+        // Coming back from System Settings: show the new Accessibility state.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.generalView.refreshAccessibility() }
+        }
         generalView.onTriggerChange = { [weak self] trigger in
             self?.slotsView.liveModifier = trigger
         }

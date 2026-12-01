@@ -14,6 +14,14 @@ final class GeneralSettingsView: NSView {
     private let orientationPopup = NSPopUpButton()
     private let delayField = NSTextField()
     private var commandsGroup: FormGroup?
+    /// "✓ Allowed", or a button to open System Settings when access is off.
+    private let accessStatus = NSStackView()
+    private let accessAllowed = NSStackView()
+    private lazy var accessButton = SettingsStyle.button(
+        "Open System Settings…",
+        target: self,
+        action: #selector(openAccessibilitySettings)
+    )
 
     private let terminalTitles: [String: String] = [
         "auto": "Automatic", "terminal": "Terminal", "iterm2": "iTerm2", "ghostty": "Ghostty",
@@ -104,10 +112,30 @@ final class GeneralSettingsView: NSView {
         }
         SettingsStyle.singleLine(terminalCommandField)
         SettingsStyle.singleLine(delayField)
+        configureAccessStatus()
+    }
+
+    private func configureAccessStatus() {
+        let check = NSImageView(image: NSImage(
+            systemSymbolName: "checkmark.circle.fill",
+            accessibilityDescription: nil
+        ) ?? NSImage())
+        check.contentTintColor = .systemGreen
+        let label = NSTextField(labelWithString: "Allowed")
+        accessAllowed.orientation = .horizontal
+        accessAllowed.spacing = 4
+        accessAllowed.addArrangedSubview(check)
+        accessAllowed.addArrangedSubview(label)
+        accessStatus.addArrangedSubview(accessAllowed)
+        accessStatus.addArrangedSubview(accessButton)
+        refreshAccessibility()
     }
 
     private func buildGroups() {
-        let shortcuts = FormGroup(rows: [("Hotkey", triggerPopup)])
+        let shortcuts = FormGroup(rows: [
+            ("Hotkey", triggerPopup),
+            ("Accessibility access", accessStatus),
+        ])
         let cheatsheet = FormGroup(rows: [
             ("Show cheat sheet", enabledSwitch),
             ("Position", positionPopup),
@@ -123,7 +151,8 @@ final class GeneralSettingsView: NSView {
             SettingsStyle.header("Shortcuts"),
             shortcuts,
             SettingsStyle.footnote(
-                "Press it with a slot's key to jump to that slot, e.g. ⌥ 1. Hold it on its own to see the cheat sheet."
+                "Press it with a slot's key to jump to that slot, e.g. ⌥ 1. Hold it on its own to see the cheat sheet. "
+                    + "Switching windows needs Accessibility access."
             ),
             SettingsStyle.header("Cheat Sheet"),
             cheatsheet,
@@ -133,6 +162,19 @@ final class GeneralSettingsView: NSView {
                 "Slots that run a command open it here. For Custom, {cmd} in your command is replaced with it."
             ),
         ])
+    }
+
+    /// Shows whether Leap has Accessibility access right now. Called when the
+    /// window opens and when the app becomes active again (e.g. after the user
+    /// changes it in System Settings).
+    func refreshAccessibility() {
+        let trusted = Accessibility.isTrusted
+        accessAllowed.isHidden = !trusted
+        accessButton.isHidden = trusted
+    }
+
+    @objc private func openAccessibilitySettings() {
+        Accessibility.openSettings()
     }
 
     @objc private func triggerChanged() {
