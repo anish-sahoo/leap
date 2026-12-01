@@ -19,33 +19,24 @@ the single source of truth** — there is no version number hardcoded in source.
 
 Releasing is **admin-only** and runs entirely in CI — there is deliberately no
 local task or script, so no one can cut a release from their machine by accident.
+It takes two steps, because `main` only accepts changes through pull requests:
 
-In the GitHub UI: **Actions ▸ Release ▸ Run workflow ▸** choose the bump
-(`patch` / `minor` / `major`). The workflow computes the next version from the
-latest tag, then:
+1. **Actions ▸ Changelog ▸ Run workflow ▸** choose the bump (`patch` / `minor` /
+   `major`). It opens a PR adding the new version to `CHANGELOG.md`. Merge it.
+2. **Actions ▸ Release ▸ Run workflow ▸** choose the same bump.
+
+Both compute the next version the same way (`Scripts/next-version.sh`). The
+Release workflow then:
 
 1. Verifies the actor is a repo admin (otherwise it fails immediately).
 2. Computes the next tag from the latest one (`v0.0.0` + `major` → `v1.0.0`).
-3. Runs `mise run check` + `swift test`.
-4. Regenerates `CHANGELOG.md` (git-cliff) and commits it straight to `main` as
-   the release bot (see below).
+3. Stops if `CHANGELOG.md` has no entry for that version (run step 1 first).
+4. Runs `mise run check` + `swift test`.
 5. Bundles `Leap.app`, then zips + builds a DMG + checksums.
 6. Tags the release commit and publishes a GitHub Release with generated notes.
 
-### Release bot
-
-`main` only accepts changes through pull requests, so the changelog commit is
-made by a small GitHub App, `leap-release-bot`, that's on the ruleset's bypass
-list. The workflow gets a short-lived token for it with
-`actions/create-github-app-token`.
-
-- **App:** contents read and write on this repository only, no webhook.
-- **`RELEASE_APP_ID`:** repository variable with the app's ID.
-- **`RELEASE_APP_PRIVATE_KEY`:** repository secret with the app's private key.
-- **Bypass list** of the "main branch restrictions" ruleset includes the app.
-
-To rotate the key, generate a new private key in the app's settings, replace
-the secret, then delete the old key there.
+The Changelog workflow needs **Settings ▸ Actions ▸ General ▸ Workflow
+permissions ▸ Allow GitHub Actions to create and approve pull requests**.
 
 ### Access control
 

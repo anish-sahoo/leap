@@ -1,0 +1,68 @@
+name: Changelog
+
+# Step 1 of a release: opens a PR that adds the next version to CHANGELOG.md.
+# Merge it, then run the Release workflow with the same bump.
+#   Actions ▸ Changelog ▸ Run workflow ▸ choose bump
+# Needs Settings ▸ Actions ▸ General ▸ "Allow GitHub Actions to create and
+# approve pull requests". PRs opened by Actions don't trigger CI; the change is
+# CHANGELOG.md only.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump (from the latest tag)"
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tags + full history for git-cliff
+
+      - name: Install git-cliff
+        uses: jdx/mise-action@v3
+        with:
+          install_args: git-cliff
+
+      - name: Compute next version
+        id: ver
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: echo "tag=$(Scripts/next-version.sh "$BUMP")" >> "$GITHUB_OUTPUT"
+
+      - name: Open changelog PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          git-cliff --tag "$TAG" --output CHANGELOG.md
+          if git diff --quiet CHANGELOG.md; then
+            echo "::notice::CHANGELOG.md already covers $TAG; nothing to do."
+            exit 0
+          fi
+          BRANCH="changelog/$TAG"
+          git switch -c "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(release): changelog for $TAG"
+          git push --force origin "$BRANCH"
+          if gh pr view "$BRANCH" >/dev/null 2>&1; then
+            echo "::notice::Updated the existing changelog PR for $TAG."
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore(release): changelog for $TAG" \
+              --body "Adds $TAG to CHANGELOG.md. Merge this, then run Actions ▸ Release with the same bump."
+          fi
