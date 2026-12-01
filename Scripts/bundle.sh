@@ -86,7 +86,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
 $ICON_KEY
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
     <!-- Menu-bar-only: no Dock icon -->
     <key>LSUIElement</key><true/>
 </dict>
