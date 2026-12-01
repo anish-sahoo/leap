@@ -11,7 +11,11 @@ import Carbon.HIToolbox
 ///   4. Already frontmost                   -> cycle to the next window.
 @MainActor
 final class AXWindowController: WindowSwitching {
+    private var pendingNewWindowTask: Task<Void, Never>?
+
     func activate(appAtBundlePath path: String) {
+        pendingNewWindowTask?.cancel()
+
         guard let app = runningApp(bundlePath: path) else {
             launch(bundlePath: path)
             return
@@ -42,13 +46,19 @@ final class AXWindowController: WindowSwitching {
 
     private func handle(_ app: NSRunningApplication) {
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
-        let windows = standardWindows(of: axApp)
         let name = app.localizedName ?? "app"
+        guard let windows = standardWindows(of: axApp) else {
+            Log.window.error("\(name): could not read windows; check Accessibility permission")
+            return
+        }
 
         if windows.isEmpty {
             Log.window.info("\(name): running, no windows -> new window")
-            app.activate()
-            openNewWindow()
+            guard app.activate() else {
+                Log.window.error("\(name): activation failed; cannot open a new window")
+                return
+            }
+            openNewWindow(for: app, axApp: axApp, name: name)
             return
         }
 
@@ -101,9 +111,9 @@ final class AXWindowController: WindowSwitching {
 
     /// Standard (non-panel) windows, sorted by on-screen position so cycle order
     /// is stable even as focusing reorders the z-order-based AX list.
-    private func standardWindows(of axApp: AXUIElement) -> [AXUIElement] {
+    private func standardWindows(of axApp: AXUIElement) -> [AXUIElement]? {
         guard let raw = copyValue(of: axApp, kAXWindowsAttribute) as? [AXUIElement] else {
-            return []
+            return nil
         }
         let standard = raw.filter { window in
             guard let subrole = copyValue(of: window, kAXSubroleAttribute) as? String else {
@@ -136,22 +146,88 @@ final class AXWindowController: WindowSwitching {
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     }
 
-    private func openNewWindow() {
-        // The app was just activated; give it a beat, then send Cmd-N.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            self.sendCommandN()
+    private func openNewWindow(
+        for app: NSRunningApplication,
+        axApp: AXUIElement,
+        name: String
+    ) {
+        pendingNewWindowTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+
+            for _ in 0 ..< 20 {
+                guard !Task.isCancelled else { return }
+                guard !app.isTerminated else {
+                    Log.window.error("\(name): quit before a new window could be opened")
+                    return
+                }
+
+                if NSWorkspace.shared.frontmostApplication?.processIdentifier
+                    == app.processIdentifier {
+                    guard let windows = standardWindows(of: axApp) else {
+                        Log.window.error("\(name): could not recheck windows after activation")
+                        return
+                    }
+                    if !windows.isEmpty {
+                        Log.window.debug("\(name): activation opened a window")
+                        raiseFrontWindow(of: axApp, windows: windows)
+                        return
+                    }
+                    guard sendCommandN(to: app.processIdentifier) else {
+                        Log.window.error("\(name): could not create Command-N keyboard events")
+                        return
+                    }
+                    await verifyNewWindow(of: axApp, app: app, name: name)
+                    return
+                }
+
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+
+            Log.window.error("\(name): activation timed out; Command-N was not sent")
         }
     }
 
-    private func sendCommandN() {
-        let source = CGEventSource(stateID: .combinedSessionState)
+    private func sendCommandN(to processIdentifier: pid_t) -> Bool {
+        guard let source = CGEventSource(stateID: .combinedSessionState) else {
+            return false
+        }
         let key = CGKeyCode(kVK_ANSI_N)
-        let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)
-        let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
-        down?.flags = .maskCommand
-        up?.flags = .maskCommand
-        down?.post(tap: .cghidEventTap)
-        up?.post(tap: .cghidEventTap)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)
+        else {
+            return false
+        }
+        down.flags = .maskCommand
+        up.flags = .maskCommand
+        down.postToPid(processIdentifier)
+        up.postToPid(processIdentifier)
+        return true
+    }
+
+    private func verifyNewWindow(
+        of axApp: AXUIElement,
+        app: NSRunningApplication,
+        name: String
+    ) async {
+        for _ in 0 ..< 20 {
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+
+            guard !app.isTerminated else {
+                Log.window.error("\(name): quit before creating a new window")
+                return
+            }
+            guard let windows = standardWindows(of: axApp) else {
+                Log.window.error("\(name): could not verify the new window")
+                return
+            }
+            if !windows.isEmpty {
+                Log.window.info("\(name): opened a new window")
+                return
+            }
+        }
+
+        Log.window.warning("\(name): Command-N did not create a standard window")
     }
 
     // MARK: - Low-level AX accessors
