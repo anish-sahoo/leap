@@ -17,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Accessory = lives in the menu bar, no Dock icon, doesn't steal focus.
         NSApp.setActivationPolicy(.accessory)
 
+        if AppMover.moveIfNeeded() {
+            NSApp.terminate(nil)
+            return
+        }
+
         setupStatusItem()
         HotkeyManager.shared.start()
         cheatsheet.onActivateSlot = { [weak self] slot in
