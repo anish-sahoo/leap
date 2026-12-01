@@ -11,6 +11,8 @@ final class HotkeyManager {
 
     private var handlers: [UInt32: @MainActor () -> Void] = [:]
     private var refs: [EventHotKeyRef?] = []
+    /// Combos Leap itself has registered right now.
+    private var registered: Set<Hotkey> = []
     private var nextID: UInt32 = 1
     private var installed = false
 
@@ -75,6 +77,29 @@ final class HotkeyManager {
         }
         handlers[id] = handler
         refs.append(ref)
+        registered.insert(hotkey)
+        return true
+    }
+
+    /// Whether `hotkey` can be used: free, or already Leap's own. Probes by
+    /// registering and releasing it, so it only catches apps that also use
+    /// global hotkeys; ordinary menu shortcuts in other apps aren't visible.
+    func isAvailable(_ hotkey: Hotkey) -> Bool {
+        if registered.contains(hotkey) {
+            return true
+        }
+        var ref: EventHotKeyRef?
+        let probe = EventHotKeyID(signature: OSType(0x4C45_4150), id: 0)
+        let status = RegisterEventHotKey(
+            hotkey.keyCode,
+            hotkey.modifiers,
+            probe,
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        )
+        guard status == noErr, let ref else { return false }
+        UnregisterEventHotKey(ref)
         return true
     }
 
@@ -83,6 +108,7 @@ final class HotkeyManager {
             UnregisterEventHotKey(ref)
         }
         refs.removeAll()
+        registered.removeAll()
         handlers.removeAll()
         nextID = 1
     }

@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 final class SlotEditorSheet: NSWindowController {
     private let titleLabel = NSTextField(labelWithString: "")
     private let nameField = NSTextField()
-    private let hotkeyField = NSTextField()
+    /// The slot's key; the shared modifier comes from General ▸ Hotkey.
+    private let keyPopup = NSPopUpButton()
     private let typeControl = NSSegmentedControl(
         labels: ["App", "Command", "Script"],
         trackingMode: .selectOne,
@@ -38,23 +39,34 @@ final class SlotEditorSheet: NSWindowController {
     private static let targetRow = 3
 
     private let editingID: String?
+    private let original: Slot?
+    private let modifier: String
+    /// Keys other slots already use, mapped to their names.
+    private let takenKeys: [String: String]
+    /// What was typed or picked for each type during this edit, so switching
+    /// type and back doesn't lose it (and an app path never shows as a command).
+    private var targets: [String: String] = [:]
+    private var shownType = "app"
     private var completion: ((Slot?) -> Void)?
 
-    convenience init(slot: Slot?) {
+    convenience init(slot: Slot?, modifier: String, takenKeys: [String: String]) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
-        self.init(window: window, editingID: slot?.id)
+        self.init(window: window, original: slot, modifier: modifier, takenKeys: takenKeys)
         build()
         populate(from: slot)
         typeChanged()
     }
 
-    private init(window: NSWindow, editingID: String?) {
-        self.editingID = editingID
+    private init(window: NSWindow, original: Slot?, modifier: String, takenKeys: [String: String]) {
+        editingID = original?.id
+        self.original = original
+        self.modifier = modifier
+        self.takenKeys = takenKeys
         super.init(window: window)
     }
 
@@ -81,12 +93,12 @@ final class SlotEditorSheet: NSWindowController {
         typeControl.selectedSegment = 0
         typeControl.target = self
         typeControl.action = #selector(typeChanged)
-        hotkeyField.placeholderString = "alt+1"
+        configureKeyPopup()
         nameField.placeholderString = "Optional"
-        for control: NSView in [nameField, hotkeyField, typeControl, appButton] {
+        for control: NSView in [nameField, keyPopup, typeControl, appButton] {
             SettingsStyle.sized(control)
         }
-        for field in [nameField, hotkeyField, targetField] {
+        for field in [nameField, targetField] {
             SettingsStyle.singleLine(field)
         }
         appButton.imagePosition = .imageLeading
@@ -109,7 +121,7 @@ final class SlotEditorSheet: NSWindowController {
         targetRow.spacing = 8
         let form = FormGroup(rows: [
             ("Name", nameField),
-            ("Hotkey", hotkeyField),
+            ("Key", keyPopup),
             ("Type", typeControl),
             ("Application", targetRow),
         ])
@@ -142,17 +154,46 @@ final class SlotEditorSheet: NSWindowController {
         ])
     }
 
+    /// Numbers, letters and F-keys. Keys another slot uses are shown (with
+    /// that slot's name) but can't be picked.
+    private func configureKeyPopup() {
+        keyPopup.autoenablesItems = false
+        for (index, group) in SlotKeys.groups.enumerated() {
+            if index > 0 {
+                keyPopup.menu?.addItem(.separator())
+            }
+            for key in group {
+                let title = key.uppercased()
+                let owner = takenKeys[key]
+                keyPopup.menu?.addItem(
+                    withTitle: owner.map { "\(title)  (\($0))" } ?? title,
+                    action: nil,
+                    keyEquivalent: ""
+                )
+                keyPopup.lastItem?.representedObject = key
+                keyPopup.lastItem?.isEnabled = owner == nil
+            }
+        }
+        if let free = keyPopup.itemArray.first(where: \.isEnabled) {
+            keyPopup.select(free)
+        }
+    }
+
     private func populate(from slot: Slot?) {
         guard let slot else { return }
         nameField.stringValue = slot.label ?? ""
-        hotkeyField.stringValue = slot.hotkey
+        let key = SlotKeys.key(of: slot.hotkey)
+        keyPopup.selectItem(at: keyPopup.indexOfItem(withRepresentedObject: key))
         typeControl.selectedSegment = Self.types.firstIndex(of: slot.action.type) ?? 0
-        targetField.stringValue = slot.action.target ?? slot.action.body ?? ""
+        targets[slot.action.type] = slot.action.target ?? slot.action.body ?? ""
     }
 
     // MARK: - Actions
 
     @objc private func typeChanged() {
+        targets[shownType] = targetField.stringValue
+        shownType = selectedType
+        targetField.stringValue = targets[shownType] ?? ""
         defer {
             // Field + Browse together keep the shared control width.
             let browseSpace = browseButton.isHidden ? 0 : Self.browseWidth + 8
@@ -214,27 +255,6 @@ final class SlotEditorSheet: NSWindowController {
         finish(with: slot)
     }
 
-    private func buildSlot() -> Slot? {
-        let hotkey = hotkeyField.stringValue.trimmingCharacters(in: .whitespaces)
-        guard Hotkey.parse(hotkey) != nil else {
-            errorLabel.stringValue = "Invalid hotkey"
-            return nil
-        }
-        let target = targetField.stringValue.trimmingCharacters(in: .whitespaces)
-        guard !target.isEmpty else {
-            errorLabel.stringValue = selectedType == "app" ? "Choose an app" : "This field is required"
-            return nil
-        }
-        let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
-        let action = SlotAction(type: selectedType, target: target)
-        return Slot(
-            id: editingID ?? Self.makeID(name: name, hotkey: hotkey),
-            hotkey: hotkey,
-            label: name.isEmpty ? nil : name,
-            action: action
-        )
-    }
-
     private func finish(with slot: Slot?) {
         if let window, let parent = window.sheetParent {
             parent.endSheet(window)
@@ -242,10 +262,64 @@ final class SlotEditorSheet: NSWindowController {
         completion?(slot)
         completion = nil
     }
+}
 
-    private static func makeID(name: String, hotkey: String) -> String {
-        let base = name.isEmpty ? hotkey : name
-        let slug = base.lowercased().filter { $0.isLetter || $0.isNumber }
-        return slug.isEmpty ? "slot-\(UInt(bitPattern: hotkey.hashValue) % 100_000)" : slug
+// MARK: - Building the slot
+
+extension SlotEditorSheet {
+    private func buildSlot() -> Slot? {
+        guard let key = keyPopup.selectedItem?.representedObject as? String,
+              keyPopup.selectedItem?.isEnabled == true
+        else {
+            errorLabel.stringValue = "Pick a free key"
+            return nil
+        }
+        let combo = combo(for: key)
+        guard let hotkey = Hotkey.parse(combo), HotkeyManager.shared.isAvailable(hotkey) else {
+            errorLabel.stringValue = "\(Hotkey.symbols(for: combo)) is already used by another app"
+            return nil
+        }
+        let type = selectedType
+        let target = targetField.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !target.isEmpty else {
+            errorLabel.stringValue = type == "app" ? "Choose an app" : "This field is required"
+            return nil
+        }
+        let name = nameField.stringValue.trimmingCharacters(in: .whitespaces)
+        return Slot(
+            id: editingID ?? Self.makeID(name: name, key: key),
+            hotkey: combo,
+            label: name.isEmpty ? nil : name,
+            action: action(type: type, target: target)
+        )
+    }
+
+    /// Shared modifier + key. A slot hand-written in TOML with other modifiers
+    /// (e.g. ctrl+shift+1) keeps them.
+    private func combo(for key: String) -> String {
+        guard let original, !SlotKeys.usesShared(original.hotkey, modifier: modifier) else {
+            return SlotKeys.combo(modifier: modifier, key: key)
+        }
+        let mods = SlotKeys.modifiers(of: original.hotkey).sorted().joined(separator: "+")
+        return SlotKeys.combo(modifier: mods, key: key)
+    }
+
+    /// Keeps the original action's extras (name, interpreter, an inline script
+    /// body) unless the type or target changed.
+    private func action(type: String, target: String) -> SlotAction {
+        guard var action = original?.action, action.type == type else {
+            return SlotAction(type: type, target: target)
+        }
+        if action.body != nil, action.body == target {
+            return action // inline script, unchanged
+        }
+        action.target = target
+        action.body = nil
+        return action
+    }
+
+    private static func makeID(name: String, key: String) -> String {
+        let slug = name.lowercased().filter { $0.isLetter || $0.isNumber }
+        return slug.isEmpty ? "slot-\(key)" : slug
     }
 }

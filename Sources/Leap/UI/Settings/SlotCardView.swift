@@ -1,13 +1,18 @@
 import AppKit
 
 /// One slot in the Slots list: drag handle, icon, name and what it opens,
-/// the hotkey as a keycap, and edit / delete buttons.
+/// its key as a keycap, and edit / delete buttons.
 @MainActor
 final class SlotCardView: RoundedBox {
     private let onEdit: () -> Void
     private let onDelete: () -> Void
 
-    init(slot: Slot, onEdit: @escaping () -> Void, onDelete: @escaping () -> Void) {
+    init(
+        slot: Slot,
+        keyLabel: String,
+        onEdit: @escaping () -> Void,
+        onDelete: @escaping () -> Void
+    ) {
         self.onEdit = onEdit
         self.onDelete = onDelete
         super.init()
@@ -39,7 +44,7 @@ final class SlotCardView: RoundedBox {
         detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let row = NSStackView(views: [
-            handle, icon, text, Keycap(Hotkey.symbols(for: slot.hotkey)),
+            handle, icon, text, Keycap(keyLabel),
             iconButton("pencil", label: "Edit", action: #selector(edit)),
             iconButton("trash", label: "Delete", action: #selector(delete)),
         ])

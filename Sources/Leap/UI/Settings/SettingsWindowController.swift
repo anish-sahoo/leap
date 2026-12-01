@@ -52,6 +52,8 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     private weak var saveButton: NSButton?
     private var current: Page = .general
     private var version = 1
+    /// General ▸ Hotkey as loaded; slots using it follow a change on save.
+    private var loadedTrigger = "alt"
     private var keyMonitor: Any?
 
     init() {
@@ -212,14 +214,21 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
     @objc private func loadFromDisk() {
         let config = ConfigStore.load()
         version = config.version
+        loadedTrigger = config.cheatsheet?.trigger ?? "alt"
         generalView.load(config)
+        slotsView.modifier = loadedTrigger
         slotsView.load(config.slots)
     }
 
     private func currentConfig() -> Config {
+        let trigger = generalView.trigger
         var config = Config(
             version: version,
-            slots: slotsView.slots,
+            slots: slotsView.slots.map { slot in
+                var slot = slot
+                slot.hotkey = SlotKeys.retarget(slot.hotkey, from: loadedTrigger, to: trigger)
+                return slot
+            },
             cheatsheet: nil,
             terminal: nil,
             terminalCommand: nil

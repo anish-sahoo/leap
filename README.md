@@ -37,7 +37,7 @@ lighter** as a result: a single small binary that stays out of your way.
 
 ## Requirements
 
-- macOS 14+
+- macOS 26 (Tahoe) or later. Leap is built for the Liquid Glass design.
 - Xcode (Swift 6 toolchain)
 - [mise](https://mise.jdx.dev/) (recommended, for tasks)
 

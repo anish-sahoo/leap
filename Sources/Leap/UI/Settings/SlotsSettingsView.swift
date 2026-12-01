@@ -5,6 +5,8 @@ import AppKit
 @MainActor
 final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private(set) var slots: [Slot] = []
+    /// Shared modifier the loaded slots use (General ▸ Hotkey when loaded).
+    var modifier = "alt"
     private var activeSheet: SlotEditorSheet?
     private let table = NSTableView()
 
@@ -89,15 +91,30 @@ final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegat
         }
     }
 
-    private func remove(at row: Int) {
-        guard slots.indices.contains(row) else { return }
-        slots.remove(at: row)
-        table.reloadData()
+    private func confirmRemove(at row: Int) {
+        guard slots.indices.contains(row), let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete “\(slots[row].displayName)”?"
+        alert.informativeText = "Its shortcut will stop working once you save."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        let id = slots[row].id
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self,
+                  let index = index(of: id) else { return }
+            slots.remove(at: index)
+            table.reloadData()
+        }
     }
 
     private func presentEditor(slot: Slot?, completion: @escaping (Slot?) -> Void) {
         guard let window else { return }
-        let sheet = SlotEditorSheet(slot: slot)
+        let taken = Dictionary(
+            slots.filter { $0.id != slot?.id }
+                .map { (SlotKeys.key(of: $0.hotkey), $0.displayName) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let sheet = SlotEditorSheet(slot: slot, modifier: modifier, takenKeys: taken)
         activeSheet = sheet
         sheet.present(over: window) { [weak self] result in
             self?.activeSheet = nil
@@ -115,10 +132,16 @@ final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegat
         guard slots.indices.contains(row) else { return nil }
         let id = slots[row].id
         // Look the slot up by id at click time; rows shift after a reorder.
+        let slot = slots[row]
+        // Just the key when it uses the shared modifier; the full combo otherwise.
+        let keyLabel = SlotKeys.usesShared(slot.hotkey, modifier: modifier)
+            ? SlotKeys.key(of: slot.hotkey).uppercased()
+            : Hotkey.symbols(for: slot.hotkey)
         return SlotCardView(
-            slot: slots[row],
+            slot: slot,
+            keyLabel: keyLabel,
             onEdit: { [weak self] in self?.edit(at: self?.index(of: id) ?? -1) },
-            onDelete: { [weak self] in self?.remove(at: self?.index(of: id) ?? -1) }
+            onDelete: { [weak self] in self?.confirmRemove(at: self?.index(of: id) ?? -1) }
         )
     }
 

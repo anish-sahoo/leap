@@ -48,6 +48,11 @@ final class GeneralSettingsView: NSView {
         updateEnabledStates()
     }
 
+    /// The shared modifier currently picked (e.g. "alt").
+    var trigger: String {
+        value(of: triggerPopup) ?? "alt"
+    }
+
     func apply(to config: inout Config) {
         config.cheatsheet = CheatsheetConfig(
             trigger: value(of: triggerPopup),
@@ -90,35 +95,38 @@ final class GeneralSettingsView: NSView {
         SettingsStyle.singleLine(terminalCommandField)
         SettingsStyle.singleLine(delayField)
 
+        let shortcuts = FormGroup(rows: [("Hotkey", triggerPopup)])
+        let cheatsheet = FormGroup(rows: [
+            ("Show cheat sheet", enabledSwitch),
+            ("Position", positionPopup),
+            ("Layout", orientationPopup),
+            ("Delay before showing (ms)", delayField),
+        ])
         let commands = FormGroup(rows: [
             ("Terminal app", terminalPopup),
             ("Custom command", terminalCommandField),
         ])
         commandsGroup = commands
-        let cheatsheet = FormGroup(rows: [
-            ("Show cheat sheet", enabledSwitch),
-            ("Hotkey", triggerPopup),
-            ("Position", positionPopup),
-            ("Layout", orientationPopup),
-            ("Delay before showing (ms)", delayField),
-        ])
         SettingsStyle.layoutPage(self, [
+            SettingsStyle.header("Shortcuts"),
+            shortcuts,
+            SettingsStyle.footnote(
+                "Press it with a slot's key to jump to that slot, e.g. ⌥1. Hold it on its own to see the cheat sheet."
+            ),
+            SettingsStyle.header("Cheat Sheet"),
+            cheatsheet,
             SettingsStyle.header("Commands"),
             commands,
             SettingsStyle.footnote(
                 "Slots that run a command open it here. For Custom, {cmd} in your command is replaced with it."
             ),
-            SettingsStyle.header("Cheat Sheet"),
-            cheatsheet,
-            SettingsStyle
-                .footnote("Hold the modifier on its own to see every slot and its shortcut."),
         ])
     }
 
     @objc private func updateEnabledStates() {
         commandsGroup?.setRowHidden(1, value(of: terminalPopup) != "custom")
         let cheatsheetOn = enabledSwitch.state == .on
-        for control: NSControl in [triggerPopup, positionPopup, orientationPopup, delayField] {
+        for control: NSControl in [positionPopup, orientationPopup, delayField] {
             control.isEnabled = cheatsheetOn
         }
     }

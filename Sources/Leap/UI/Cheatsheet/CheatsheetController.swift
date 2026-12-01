@@ -8,9 +8,6 @@ import AppKit
 /// control.
 @MainActor
 final class CheatsheetController {
-    /// Symbols shown for the built-in "open settings" shortcut (see AppDelegate).
-    static let settingsSymbols = "⌥,"
-
     /// Invoked when a slot entry is clicked.
     var onActivateSlot: ((Slot) -> Void)?
     /// Invoked when the Settings entry is clicked.
@@ -25,6 +22,7 @@ final class CheatsheetController {
 
     // Resolved preferences (defaults; overridden by configure()).
     private var triggerFlags: NSEvent.ModifierFlags = .option
+    private var trigger = "alt"
     private var position: CheatsheetPosition = .center
     private var orientation: CheatsheetOrientation = .vertical
     private var debounce: TimeInterval = 0.15
@@ -53,6 +51,7 @@ final class CheatsheetController {
     }
 
     func configure(_ config: CheatsheetConfig?) {
+        trigger = config?.trigger ?? "alt"
         triggerFlags = Self.flags(for: config?.trigger)
         position = CheatsheetPosition(config?.position)
         orientation = CheatsheetOrientation(config?.orientation)
@@ -102,7 +101,8 @@ final class CheatsheetController {
         let footer = CheatsheetView.Entry(
             icon: NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil) ??
                 NSImage(),
-            symbols: Self.settingsSymbols,
+            // The built-in Settings shortcut is the shared modifier + comma.
+            symbols: Hotkey.symbols(for: SlotKeys.combo(modifier: trigger, key: "")) + ",",
             label: "Settings"
         )
         let view = CheatsheetView(

@@ -112,9 +112,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.app.info("ready — \(config.slots.count) slots")
     }
 
-    /// Built-in `⌥,` shortcut (shown in the cheat sheet) that opens settings.
+    /// Built-in shortcut (shared modifier + comma, e.g. ⌥,) that opens settings;
+    /// the cheat sheet shows it too.
     private func registerSettingsHotkey() {
-        let hotkey = Hotkey(keyCode: UInt32(kVK_ANSI_Comma), modifiers: UInt32(optionKey))
+        let modifiers = Hotkey.parse(SlotKeys.combo(
+            modifier: config.cheatsheet?.trigger ?? "alt",
+            key: "1"
+        ))?
+            .modifiers ?? UInt32(optionKey)
+        let hotkey = Hotkey(keyCode: UInt32(kVK_ANSI_Comma), modifiers: modifiers)
         HotkeyManager.shared.register(hotkey) { [weak self] in
             self?.cheatsheet.dismiss()
             self?.editConfig()

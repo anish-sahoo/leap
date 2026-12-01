@@ -14,7 +14,7 @@ struct CheatsheetRenderTests {
 
         let settings = CheatsheetView.Entry(
             icon: NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil) ?? NSImage(),
-            symbols: CheatsheetController.settingsSymbols,
+            symbols: "⌥,",
             label: "Settings"
         )
         let slots = Config.starter.slots + [

@@ -8,8 +8,8 @@ enum CheatsheetOrientation: String {
 }
 
 /// Cheat sheet panel: a title, one clickable entry per slot
-/// (icon · name … shortcut), and a footer (the Settings shortcut). Drawn on
-/// Liquid Glass on macOS 26, a HUD blur before that.
+/// (icon · name … shortcut), and a footer (the Settings shortcut), drawn on
+/// Liquid Glass.
 /// Entries highlight on hover and invoke `onSelect` / `onSettings` on click.
 @MainActor
 final class CheatsheetView: NSView {
@@ -67,25 +67,11 @@ final class CheatsheetView: NSView {
         fatalError("not supported")
     }
 
-    /// Puts `host` inside a glass (or blur) background that fills this view.
+    /// Puts `host` inside a Liquid Glass background that fills this view.
     private func installBackground(around host: NSView) {
-        let background: NSView
-        if #available(macOS 26, *) {
-            let glass = NSGlassEffectView()
-            glass.cornerRadius = 24
-            glass.contentView = host
-            background = glass
-        } else {
-            let blur = NSVisualEffectView()
-            blur.material = .hudWindow
-            blur.blendingMode = .behindWindow
-            blur.state = .active
-            blur.wantsLayer = true
-            blur.layer?.cornerRadius = 16
-            blur.layer?.masksToBounds = true
-            blur.addSubview(host)
-            background = blur
-        }
+        let background = NSGlassEffectView()
+        background.cornerRadius = 24
+        background.contentView = host
         background.translatesAutoresizingMaskIntoConstraints = false
         host.translatesAutoresizingMaskIntoConstraints = false
         addSubview(background)

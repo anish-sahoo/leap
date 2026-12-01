@@ -37,7 +37,7 @@ target = "/Applications/Google Chrome.app"
 ### Hotkey syntax
 
 `modifier+…+key`, case-insensitive. Modifiers: `alt`/`opt`/`option`,
-`cmd`/`command`, `ctrl`/`control`, `shift`. Keys: digits `0`–`9` (more coming).
+`cmd`/`command`, `ctrl`/`control`, `shift`. Keys: digits `0`–`9`, letters `a`–`z`, and `f1`–`f12`. Slots made in Settings all use the shared modifier picked under General ▸ Hotkey; changing it moves every slot that uses it.
 
 ### Action
 
