@@ -21,12 +21,14 @@ Releasing is **admin-only** and runs entirely in CI — there is deliberately no
 local task or script, so no one can cut a release from their machine by accident.
 It takes two steps, because `main` only accepts changes through pull requests:
 
-1. **Actions ▸ Changelog ▸ Run workflow ▸** choose the bump (`patch` / `minor` /
-   `major`). It opens a PR adding the new version to `CHANGELOG.md`. Merge it.
+1. **Actions ▸ Changelog ▸ Run workflow ▸** choose the bump (`auto` / `patch` /
+   `minor` / `major`). It opens a PR adding the new version to `CHANGELOG.md`.
+   Merge it.
 2. **Actions ▸ Release ▸ Run workflow ▸** choose the same bump.
 
-Both compute the next version the same way (`Scripts/next-version.sh`). The
-Release workflow then:
+Both ask git-cliff for the next version (`git-cliff --bumped-version`). `auto`
+picks it from the commit types since the last tag: `feat` → minor, `fix` →
+patch, a breaking change → major. The Release workflow then:
 
 1. Verifies the actor is a repo admin (otherwise it fails immediately).
 2. Computes the next tag from the latest one (`v0.0.0` + `major` → `v1.0.0`).

@@ -10,11 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Version bump (from the latest tag)"
+        description: "Version bump (auto = from commit types: feat → minor, fix → patch)"
         type: choice
         required: true
-        default: patch
+        default: auto
         options:
+          - auto
           - patch
           - minor
           - major
@@ -40,7 +41,7 @@ jobs:
         id: ver
         env:
           BUMP: ${{ inputs.bump }}
-        run: echo "tag=$(Scripts/next-version.sh "$BUMP")" >> "$GITHUB_OUTPUT"
+        run: echo "tag=$(git-cliff --bumped-version --bump "$BUMP")" >> "$GITHUB_OUTPUT"
 
       - name: Open changelog PR
         env:
