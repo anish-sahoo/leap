@@ -27,9 +27,23 @@ latest tag, then:
 1. Verifies the actor is a repo admin (otherwise it fails immediately).
 2. Computes the next tag from the latest one (`v0.0.0` + `major` → `v1.0.0`).
 3. Runs `mise run check` + `swift test`.
-4. Regenerates `CHANGELOG.md` (git-cliff) and commits it.
+4. Regenerates `CHANGELOG.md` (git-cliff) and commits it straight to `main`,
+   pushing with the release deploy key (see below).
 5. Bundles `Leap.app`, then zips + builds a DMG + checksums.
 6. Tags the release commit and publishes a GitHub Release with generated notes.
+
+### Release deploy key
+
+`main` only accepts changes through pull requests, so the changelog commit is
+pushed with a deploy key that's on the ruleset's bypass list:
+
+- **Deploy key** (Settings ▸ Deploy keys) with write access.
+- **`RELEASE_DEPLOY_KEY`** repository secret holding its private key; the
+  workflow checks out with it.
+- **Bypass list** of the "main branch restrictions" ruleset includes Deploy keys.
+
+To rotate it, make a new key, replace the deploy key and the secret, and delete
+the old key.
 
 ### Access control
 

@@ -45,6 +45,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # tags + full history for git describe / changelog
+          # Deploy key with write access. It's on the main ruleset's bypass list,
+          # so the CHANGELOG commit below can go straight to main.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: Compute next version
         id: ver
