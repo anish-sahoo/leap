@@ -14,6 +14,7 @@ cd "$ROOT"
 
 APP_NAME="Leap"
 BUNDLE_ID="dev.leap.app"
+MIN_MACOS="14.0" # keep in sync with platforms in Package.swift
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
 
@@ -36,6 +37,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
 cp "$BIN_PATH" "$APP/Contents/MacOS/$APP_NAME"
+
+# SwiftPM links with the deployment target as the SDK version (sdk 14.0), and
+# macOS uses that number to decide which design an app gets. Record the SDK we
+# actually built against so macOS 26+ shows Liquid Glass instead of the old look.
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+echo "==> Stamping SDK version $SDK_VERSION (min macOS $MIN_MACOS)"
+vtool -set-build-version macos "$MIN_MACOS" "$SDK_VERSION" -replace \
+    -output "$APP/Contents/MacOS/$APP_NAME.tmp" "$APP/Contents/MacOS/$APP_NAME"
+mv "$APP/Contents/MacOS/$APP_NAME.tmp" "$APP/Contents/MacOS/$APP_NAME"
 
 # Icon: prefer the layered Liquid Glass icon (Resources/icon.icon) compiled to
 # an Assets.car via actool. The working invocation passes the .icon as a
@@ -86,7 +96,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
 $ICON_KEY
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
     <!-- Menu-bar-only: no Dock icon -->
     <key>LSUIElement</key><true/>
 </dict>

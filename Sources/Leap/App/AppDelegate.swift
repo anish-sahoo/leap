@@ -1,6 +1,5 @@
 import AppKit
 import Carbon.HIToolbox
-import UniformTypeIdentifiers
 
 /// Menu-bar-resident app: loads config, registers global hotkeys, and runs the
 /// launch/focus/cycle behavior (or a script/command) when one is pressed.
@@ -8,7 +7,6 @@ import UniformTypeIdentifiers
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var config = Config.starter
-    private var consoleController: ConsoleWindowController?
     private var settingsController: SettingsWindowController?
     private let dispatcher = ActionDispatcher(windows: AXWindowController())
     private let cheatsheet = CheatsheetController()
@@ -47,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["LEAP_DEBUG_SHOW_CHEATSHEET"] == "1" {
             cheatsheet.previewNow()
         }
+        // Dev preview: open Settings on a page, e.g. LEAP_DEBUG_OPEN_SETTINGS=slots.
+        if let page = ProcessInfo.processInfo.environment["LEAP_DEBUG_OPEN_SETTINGS"] {
+            editConfig()
+            settingsController?.show(pageNamed: page)
+        }
     }
 
     // MARK: - Menu bar
@@ -56,33 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.title = "⌥"
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "Leap \(appVersion)", action: nil, keyEquivalent: "")
-        menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(editConfig), keyEquivalent: ",")
-            .target = self
-        menu.addItem(withTitle: "Reload Config", action: #selector(reload), keyEquivalent: "r")
-            .target = self
-        menu.addItem(
-            withTitle: "Open Config Folder",
-            action: #selector(openConfigFolder),
-            keyEquivalent: ""
-        )
-        .target = self
-        menu.addItem(.separator())
-        menu.addItem(
-            withTitle: "Import Config…",
-            action: #selector(importConfig),
-            keyEquivalent: ""
-        )
-        .target = self
-        menu.addItem(
-            withTitle: "Export Config…",
-            action: #selector(exportConfig),
-            keyEquivalent: ""
-        )
-        .target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Show Console", action: #selector(showConsole), keyEquivalent: "c")
             .target = self
         menu.addItem(
             withTitle: "Accessibility Permission…",
@@ -90,7 +67,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         .target = self
-        menu.addItem(.separator())
         let loginItem = menu.addItem(
             withTitle: "Start at Login",
             action: #selector(toggleLoginItem),
@@ -99,7 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginItem.target = self
         loginItem.state = LoginItem.isEnabled ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit", action: #selector(quit), keyEquivalent: "q")
+        menu.addItem(withTitle: "About Leap", action: #selector(showAbout), keyEquivalent: "")
+            .target = self
+        menu.addItem(withTitle: "Quit Leap", action: #selector(quit), keyEquivalent: "q")
             .target = self
         statusItem.menu = menu
     }
@@ -143,10 +121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func openConfigFolder() {
-        NSWorkspace.shared.open(ConfigStore.directory)
-    }
-
     @objc private func editConfig() {
         if settingsController == nil {
             settingsController = SettingsWindowController()
@@ -157,51 +131,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsController?.window?.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func importConfig() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.init(filenameExtension: "toml")!, .plainText]
-        panel.allowsMultipleSelection = false
-        panel.message = "Choose a Leap config to import (your current one is backed up)."
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try ConfigStore.import(from: url)
-            reload()
-        } catch {
-            presentError("Import failed", error)
-        }
-    }
-
-    @objc private func exportConfig() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.init(filenameExtension: "toml")!]
-        panel.nameFieldStringValue = "leap-config.toml"
-        panel.message = "Export your config to share it."
-        NSApp.activate(ignoringOtherApps: true)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try ConfigStore.export(to: url)
-        } catch {
-            presentError("Export failed", error)
-        }
-    }
-
-    private func presentError(_ title: String, _ error: Error) {
-        Log.app.error("\(title): \(error.localizedDescription)")
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = error.localizedDescription
-        alert.alertStyle = .warning
-        alert.runModal()
-    }
-
-    @objc private func showConsole() {
-        if consoleController == nil {
-            consoleController = ConsoleWindowController()
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        consoleController?.showWindow(nil)
-        consoleController?.window?.makeKeyAndOrderFront(nil)
+    @objc private func showAbout() {
+        editConfig()
+        settingsController?.show(pageNamed: "about")
     }
 
     @objc private func openAccessibility() {

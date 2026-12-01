@@ -1,6 +1,6 @@
 import AppKit
 
-/// Raw-TOML editor tab: a monospaced NSTextView with live syntax highlighting
+/// Raw-TOML editor (on the Advanced page): a monospaced NSTextView with live syntax highlighting
 /// and a validation status line. `onChange` fires whenever the text changes.
 @MainActor
 final class TOMLTabView: NSView, NSTextViewDelegate {
@@ -32,9 +32,9 @@ final class TOMLTabView: NSView, NSTextViewDelegate {
 
     private func build() {
         let scroll = NSScrollView()
-        scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = true
-        scroll.borderType = .bezelBorder
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
 
         textView.delegate = self
         textView.isRichText = false
@@ -42,25 +42,29 @@ final class TOMLTabView: NSView, NSTextViewDelegate {
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.font = font
-        textView.textContainerInset = NSSize(width: 6, height: 8)
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 8, height: 10)
         textView.autoresizingMask = [.width]
         scroll.documentView = textView
 
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.maximumNumberOfLines = 3
 
-        addSubview(scroll)
-        addSubview(statusLabel)
+        let box = RoundedBox(wrapping: scroll)
+        let stack = NSStackView(views: [box, statusLabel])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        box.setContentHuggingPriority(.defaultLow, for: .vertical)
         NSLayoutConstraint.activate([
-            scroll.topAnchor.constraint(equalTo: topAnchor),
-            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            statusLabel.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 6),
-            statusLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            statusLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            statusLabel.bottomAnchor.constraint(equalTo: bottomAnchor),
+            box.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
 
