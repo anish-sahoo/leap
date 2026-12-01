@@ -93,11 +93,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
     private func build() {
         guard let window else { return }
-        advancedView.currentConfig = { [weak self] in self?.currentConfig() ?? ConfigStore.load() }
-        advancedView.onConfigReplaced = { [weak self] in
-            self?.loadFromDisk()
-            self?.onSaved?()
-        }
+        connectPages()
 
         let revertButton = SettingsStyle.button(
             "Revert",
@@ -145,6 +141,17 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
 
         installSaveShortcut()
         showPage(.general)
+    }
+
+    private func connectPages() {
+        generalView.onTriggerChange = { [weak self] trigger in
+            self?.slotsView.liveModifier = trigger
+        }
+        advancedView.currentConfig = { [weak self] in self?.currentConfig() ?? ConfigStore.load() }
+        advancedView.onConfigReplaced = { [weak self] in
+            self?.loadFromDisk()
+            self?.onSaved?()
+        }
     }
 
     /// ⌘S saves (the app has no main menu to carry the shortcut).
@@ -217,6 +224,7 @@ final class SettingsWindowController: NSWindowController, NSToolbarDelegate {
         loadedTrigger = config.cheatsheet?.trigger ?? "alt"
         generalView.load(config)
         slotsView.modifier = loadedTrigger
+        slotsView.liveModifier = loadedTrigger
         slotsView.load(config.slots)
     }
 

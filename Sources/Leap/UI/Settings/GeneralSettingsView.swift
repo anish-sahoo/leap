@@ -3,6 +3,9 @@ import AppKit
 /// General page: where commands run, plus the cheat sheet preferences.
 @MainActor
 final class GeneralSettingsView: NSView {
+    /// Called when the Hotkey (shared modifier) choice changes, before saving.
+    var onTriggerChange: ((String) -> Void)?
+
     private let terminalPopup = NSPopUpButton()
     private let terminalCommandField = NSTextField()
     private let enabledSwitch = NSSwitch()
@@ -69,6 +72,11 @@ final class GeneralSettingsView: NSView {
     // MARK: - Layout
 
     private func build() {
+        configureControls()
+        buildGroups()
+    }
+
+    private func configureControls() {
         fill(
             terminalPopup,
             TerminalApp.allCases.map { (terminalTitles[$0.rawValue] ?? $0.rawValue, $0.rawValue) }
@@ -79,6 +87,8 @@ final class GeneralSettingsView: NSView {
             positions.map { ($0.replacingOccurrences(of: "-", with: " ").capitalized, $0) }
         )
         fill(orientationPopup, orientations)
+        triggerPopup.target = self
+        triggerPopup.action = #selector(triggerChanged)
         terminalPopup.target = self
         terminalPopup.action = #selector(updateEnabledStates)
         enabledSwitch.target = self
@@ -94,7 +104,9 @@ final class GeneralSettingsView: NSView {
         }
         SettingsStyle.singleLine(terminalCommandField)
         SettingsStyle.singleLine(delayField)
+    }
 
+    private func buildGroups() {
         let shortcuts = FormGroup(rows: [("Hotkey", triggerPopup)])
         let cheatsheet = FormGroup(rows: [
             ("Show cheat sheet", enabledSwitch),
@@ -121,6 +133,10 @@ final class GeneralSettingsView: NSView {
                 "Slots that run a command open it here. For Custom, {cmd} in your command is replaced with it."
             ),
         ])
+    }
+
+    @objc private func triggerChanged() {
+        onTriggerChange?(trigger)
     }
 
     @objc private func updateEnabledStates() {

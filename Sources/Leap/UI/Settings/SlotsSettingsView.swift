@@ -5,8 +5,15 @@ import AppKit
 @MainActor
 final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private(set) var slots: [Slot] = []
-    /// Shared modifier the loaded slots use (General ▸ Hotkey when loaded).
+    /// Shared modifier the loaded slots are stored with (General ▸ Hotkey as
+    /// loaded). Saving moves them to `liveModifier`.
     var modifier = "alt"
+    /// General ▸ Hotkey as currently picked (maybe not saved yet). Cards and the
+    /// editor show and check keys with it.
+    var liveModifier = "alt" {
+        didSet { table.reloadData() }
+    }
+
     private var activeSheet: SlotEditorSheet?
     private let table = NSTableView()
 
@@ -114,7 +121,12 @@ final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegat
                 .map { (SlotKeys.key(of: $0.hotkey), $0.displayName) },
             uniquingKeysWith: { first, _ in first }
         )
-        let sheet = SlotEditorSheet(slot: slot, modifier: modifier, takenKeys: taken)
+        let sheet = SlotEditorSheet(
+            slot: slot,
+            modifier: modifier,
+            liveModifier: liveModifier,
+            takenKeys: taken
+        )
         activeSheet = sheet
         sheet.present(over: window) { [weak self] result in
             self?.activeSheet = nil
@@ -133,13 +145,13 @@ final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegat
         let id = slots[row].id
         // Look the slot up by id at click time; rows shift after a reorder.
         let slot = slots[row]
-        // Just the key when it uses the shared modifier; the full combo otherwise.
-        let keyLabel = SlotKeys.usesShared(slot.hotkey, modifier: modifier)
-            ? SlotKeys.key(of: slot.hotkey).uppercased()
-            : Hotkey.symbols(for: slot.hotkey)
         return SlotCardView(
             slot: slot,
-            keyLabel: keyLabel,
+            keyLabel: Hotkey.symbols(for: SlotKeys.retarget(
+                slot.hotkey,
+                from: modifier,
+                to: liveModifier
+            )),
             onEdit: { [weak self] in self?.edit(at: self?.index(of: id) ?? -1) },
             onDelete: { [weak self] in self?.confirmRemove(at: self?.index(of: id) ?? -1) }
         )
@@ -189,11 +201,15 @@ extension SlotsSettingsView {
     func tableView(
         _ tableView: NSTableView,
         validateDrop info: NSDraggingInfo,
-        proposedRow _: Int,
+        proposedRow row: Int,
         proposedDropOperation operation: NSTableView.DropOperation
     ) -> NSDragOperation {
-        guard info.draggingSource as? NSTableView === tableView,
-              operation == .above else { return [] }
+        guard info.draggingSource as? NSTableView === tableView else { return [] }
+        // Dropping onto a card (not just the gap above it) moves above it, so
+        // the drop area covers whole cards, including the last one.
+        if operation == .on {
+            tableView.setDropRow(row, dropOperation: .above)
+        }
         return .move
     }
 

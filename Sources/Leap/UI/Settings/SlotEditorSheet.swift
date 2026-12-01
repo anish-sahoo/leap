@@ -47,7 +47,10 @@ final class SlotEditorSheet: NSWindowController {
     private static let targetRow = 3
 
     private let original: Slot?
+    /// Modifier slots are stored with; `liveModifier` is the one picked in
+    /// General right now, used for showing and checking keys.
     private let modifier: String
+    private let liveModifier: String
     /// Keys other slots already use, mapped to their names.
     private let takenKeys: [String: String]
     /// Target picked or typed for each kind during this edit, so switching kind
@@ -55,9 +58,10 @@ final class SlotEditorSheet: NSWindowController {
     private var targets: [Kind: String] = [:]
     private var completion: ((Slot?) -> Void)?
 
-    init(slot: Slot?, modifier: String, takenKeys: [String: String]) {
+    init(slot: Slot?, modifier: String, liveModifier: String, takenKeys: [String: String]) {
         original = slot
         self.modifier = modifier
+        self.liveModifier = liveModifier
         self.takenKeys = takenKeys
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 300),
@@ -171,7 +175,8 @@ final class SlotEditorSheet: NSWindowController {
             }
             for key in group {
                 let reason = unavailableReason(for: key)
-                let title = key.uppercased() + (reason.map { "  (\($0))" } ?? "")
+                let title = Hotkey
+                    .symbols(for: combo(for: key)) + (reason.map { "  (\($0))" } ?? "")
                 let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 item.representedObject = key
                 item.isEnabled = reason == nil
@@ -188,7 +193,12 @@ final class SlotEditorSheet: NSWindowController {
         if let owner = takenKeys[key] {
             return owner
         }
-        guard let hotkey = Hotkey.parse(combo(for: key)) else { return nil }
+        let combo = liveCombo(for: key)
+        if SlotKeys.usesShared(combo, modifier: liveModifier),
+           let use = StandardShortcuts.use(modifier: liveModifier, key: key) {
+            return use
+        }
+        guard let hotkey = Hotkey.parse(combo) else { return nil }
         switch HotkeyManager.shared.conflict(for: hotkey) {
         case .system: return "used by macOS"
         case .otherApp: return "used by another app"
@@ -319,6 +329,11 @@ extension SlotEditorSheet {
         }
         let mods = SlotKeys.modifiers(of: original.hotkey).sorted().joined(separator: "+")
         return SlotKeys.combo(modifier: mods, key: key)
+    }
+
+    /// The combo as it will be once saved (with General's current Hotkey).
+    private func liveCombo(for key: String) -> String {
+        SlotKeys.retarget(combo(for: key), from: modifier, to: liveModifier)
     }
 
     /// Keeps the original action's extras (name, interpreter, an inline script
