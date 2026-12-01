@@ -86,7 +86,7 @@ final class SlotCardView: RoundedBox {
     }
 }
 
-/// The hotkey drawn as a small keycap, e.g. ⌥1.
+/// The hotkey drawn as a small keycap, e.g. ⌥ 1.
 @MainActor
 final class Keycap: RoundedBox {
     init(_ text: String) {

@@ -21,6 +21,12 @@ struct SlotKeysTests {
         }
     }
 
+    @Test func symbolsHaveASpaceBeforeTheKey() {
+        #expect(Hotkey.symbols(for: "alt+1") == "⌥ 1")
+        #expect(Hotkey.symbols(for: "cmd+shift+3") == "⇧⌘ 3")
+        #expect(Hotkey.symbols(for: "alt+,") == "⌥ ,")
+    }
+
     @Test func retargetsOnlySharedCombos() {
         #expect(SlotKeys.retarget("alt+1", from: "alt", to: "cmd") == "cmd+1")
         #expect(SlotKeys.retarget("ctrl+shift+1", from: "alt", to: "cmd") == "ctrl+shift+1")

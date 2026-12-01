@@ -29,8 +29,9 @@ struct Hotkey: Hashable {
         return Hotkey(keyCode: code, modifiers: modifiers)
     }
 
-    /// Render a combo as menu-style symbols, e.g. "alt+1" -> "⌥1",
-    /// "cmd+shift+3" -> "⌘⇧3". Modifiers are ordered ⌃⌥⇧⌘ per macOS convention.
+    /// Render a combo as menu-style symbols with a space before the key, e.g.
+    /// "alt+1" -> "⌥ 1", "cmd+shift+3" -> "⇧⌘ 3". Modifiers are ordered ⌃⌥⇧⌘ per
+    /// macOS convention.
     static func symbols(for combo: String) -> String {
         let symbolByModifier = [
             "ctrl": "⌃", "control": "⌃",
@@ -49,7 +50,8 @@ struct Hotkey: Hashable {
                 key = part.uppercased()
             }
         }
-        return order.filter { mods.contains($0) }.joined() + key
+        let modifiers = order.filter { mods.contains($0) }.joined()
+        return [modifiers, key].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Digits, letters and F1–F12 (see SlotKeys.available).

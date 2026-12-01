@@ -48,7 +48,9 @@ final class SlotsSettingsView: NSView, NSTableViewDataSource, NSTableViewDelegat
         table.doubleAction = #selector(editClicked)
         table.registerForDraggedTypes([Self.rowType])
         table.setDraggingSourceOperationMask(.move, forLocal: true)
-        table.draggingDestinationFeedbackStyle = .gap
+        // A plain insertion line: the sliding .gap style moves cards under the
+        // pointer, which fights the "drop over a card" targeting below.
+        table.draggingDestinationFeedbackStyle = .regular
         let column = NSTableColumn(identifier: .init("slot"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -198,19 +200,27 @@ extension SlotsSettingsView {
         }
     }
 
+    /// Dropping over a card takes that card's place (the cards between shift by
+    /// one), whichever half of it the pointer is in. Between cards, the usual
+    /// insert-above rule applies.
     func tableView(
         _ tableView: NSTableView,
         validateDrop info: NSDraggingInfo,
-        proposedRow row: Int,
-        proposedDropOperation operation: NSTableView.DropOperation
+        proposedRow _: Int,
+        proposedDropOperation _: NSTableView.DropOperation
     ) -> NSDragOperation {
-        guard info.draggingSource as? NSTableView === tableView else { return [] }
-        // Dropping onto a card (not just the gap above it) moves above it, so
-        // the drop area covers whole cards, including the last one.
-        if operation == .on {
-            tableView.setDropRow(row, dropOperation: .above)
+        guard info.draggingSource as? NSTableView === tableView,
+              let source = Self.sourceRow(info) else { return [] }
+        let over = tableView.row(at: tableView.convert(info.draggingLocation, from: nil))
+        if over >= 0 {
+            guard over != source else { return [] }
+            tableView.setDropRow(over < source ? over : over + 1, dropOperation: .above)
         }
         return .move
+    }
+
+    private static func sourceRow(_ info: NSDraggingInfo) -> Int? {
+        info.draggingPasteboard.pasteboardItems?.first?.string(forType: rowType).flatMap(Int.init)
     }
 
     func tableView(
@@ -219,11 +229,8 @@ extension SlotsSettingsView {
         row: Int,
         dropOperation _: NSTableView.DropOperation
     ) -> Bool {
-        guard let string = info.draggingPasteboard.pasteboardItems?.first?
-            .string(forType: Self.rowType),
-            let source = Int(string),
-            slots.indices.contains(source)
-        else { return false }
+        guard let source = Self.sourceRow(info),
+              slots.indices.contains(source) else { return false }
         let destination = source < row ? row - 1 : row
         guard destination != source else { return false }
         slots.insert(slots.remove(at: source), at: destination)

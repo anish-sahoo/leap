@@ -19,9 +19,9 @@ final class GeneralSettingsView: NSView {
         "auto": "Automatic", "terminal": "Terminal", "iterm2": "iTerm2", "ghostty": "Ghostty",
         "warp": "Warp", "kitty": "kitty", "alacritty": "Alacritty", "custom": "Custom",
     ]
-    private let triggers = [
-        ("Option ⌥", "alt"), ("Command ⌘", "cmd"), ("Control ⌃", "ctrl"), ("Shift ⇧", "shift"),
-    ]
+    /// ⌘ and ⇧ aren't offered: most ⌘ keys are app shortcuts and ⇧ + a key
+    /// types text, so almost nothing would be left for slots.
+    private let triggers = [("Option ⌥", "alt"), ("Control ⌃", "ctrl")]
     private let positions = [
         "center", "top", "bottom", "left", "right",
         "top-left", "top-right", "bottom-left", "bottom-right",
@@ -123,7 +123,7 @@ final class GeneralSettingsView: NSView {
             SettingsStyle.header("Shortcuts"),
             shortcuts,
             SettingsStyle.footnote(
-                "Press it with a slot's key to jump to that slot, e.g. ⌥1. Hold it on its own to see the cheat sheet."
+                "Press it with a slot's key to jump to that slot, e.g. ⌥ 1. Hold it on its own to see the cheat sheet."
             ),
             SettingsStyle.header("Cheat Sheet"),
             cheatsheet,
@@ -157,9 +157,15 @@ final class GeneralSettingsView: NSView {
         }
     }
 
+    /// Selects `value`. A value set in TOML that the menu doesn't offer (e.g.
+    /// trigger = "cmd") is added and shown rather than silently replaced.
     private func select(_ popup: NSPopUpButton, value: String) {
-        let index = popup.indexOfItem(withRepresentedObject: value.lowercased())
-        popup.selectItem(at: max(index, 0))
+        let raw = value.lowercased()
+        if popup.indexOfItem(withRepresentedObject: raw) < 0 {
+            popup.addItem(withTitle: raw.capitalized)
+            popup.lastItem?.representedObject = raw
+        }
+        popup.selectItem(at: popup.indexOfItem(withRepresentedObject: raw))
     }
 
     private func value(of popup: NSPopUpButton) -> String? {

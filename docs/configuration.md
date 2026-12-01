@@ -2,7 +2,7 @@
 
 Leap reads a TOML file at `~/.config/leap/config.toml`. It's created with a
 starter config on first launch. Edit it by hand, in **Settings…** (menu or
-`⌥,`), or share it with **Import/Export**.
+`⌥ ,`), or share it with **Import/Export**.
 
 The Settings window has two tabs that stay in sync: a **form** editor and a
 **TOML** editor with syntax highlighting. Both validate — invalid TOML (syntax
@@ -109,7 +109,7 @@ delayMs = 150            # debounce before showing (default 150)
 enabled = true           # false disables the overlay entirely (default true)
 ```
 
-The overlay always includes a Settings shortcut (`⌥,`) that opens the config
+The overlay always includes a Settings shortcut (`⌥ ,`) that opens the config
 editor.
 
 ## Notes

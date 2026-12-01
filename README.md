@@ -65,8 +65,8 @@ mise run open     # build, bundle, and launch Leap.app
 ```
 
 Grant **Accessibility** permission when prompted (needed to control other apps'
-windows), then press `⌥1`–`⌥5`, or hold `⌥` for the cheat sheet. Open **Settings…**
-from the menu bar (or `⌥,`) to edit bindings.
+windows), then press `⌥ 1`–`⌥ 5`, or hold `⌥` for the cheat sheet. Open **Settings…**
+from the menu bar (or `⌥ ,`) to edit bindings.
 
 ## Uninstall
 

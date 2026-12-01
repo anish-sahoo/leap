@@ -102,7 +102,7 @@ final class CheatsheetController {
             icon: NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil) ??
                 NSImage(),
             // The built-in Settings shortcut is the shared modifier + comma.
-            symbols: Hotkey.symbols(for: SlotKeys.combo(modifier: trigger, key: "")) + ",",
+            symbols: Hotkey.symbols(for: SlotKeys.combo(modifier: trigger, key: ",")),
             label: "Settings"
         )
         let view = CheatsheetView(

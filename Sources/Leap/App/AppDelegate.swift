@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.app.info("ready — \(config.slots.count) slots")
     }
 
-    /// Built-in shortcut (shared modifier + comma, e.g. ⌥,) that opens settings;
+    /// Built-in shortcut (shared modifier + comma, e.g. ⌥ ,) that opens settings;
     /// the cheat sheet shows it too.
     private func registerSettingsHotkey() {
         let modifiers = Hotkey.parse(SlotKeys.combo(
