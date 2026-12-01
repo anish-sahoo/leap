@@ -2,6 +2,11 @@
 
 All notable changes to Leap are documented here.
 
+## 1.1.1 — 2026-12-01
+
+### Bug Fixes
+
+- Cycle through every window; show Accessibility status (#7)
 ## 1.1.0 — 2026-12-01
 
 ### Bug Fixes
