@@ -2,6 +2,33 @@
 
 All notable changes to Leap are documented here.
 
+## 1.1.0 — 2026-12-01
+
+### Bug Fixes
+
+- Stop repeating the version header per group
+- Login item, move-to-Applications prompt, macOS 14 minimum (#1)
+- Ask for Accessibility once, open new windows reliably (#4)
+
+### CI
+
+- Split CI into separate Build/Tests/Lint/Format workflows
+- Group all checks under one CI workflow as separate jobs
+- Cache SwiftPM .build and mise tools
+- Changelog via its own PR, release checks it (#5)
+
+### Documentation
+
+- Add install + Gatekeeper trust step; bump CI actions
+- Add shields (CI, tests, release, license, platform, Swift)
+- Position Leap as a minimal, dev-focused, lightweight alternative
+- Clarify script actions (inline via TOML) and drop Carbon mention
+
+### Features
+
+- Show/hide cheatsheet option
+- Drag to reorder slots and use a switch for the cheat sheet (#2)
+- Liquid Glass settings redesign for regular users (#3)
 ## 1.0.0 — 2026-07-14
 
 ### Bug Fixes
