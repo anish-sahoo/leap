@@ -94,37 +94,29 @@ final class AXWindowController: WindowSwitching {
         } // all minimized
     }
 
-    private func cycle(of axApp: AXUIElement, windows: [AXUIElement], app: NSRunningApplication) {
-        var index = 0
-        if let focused = focusedWindow(of: axApp),
-           let i = windows.firstIndex(where: { CFEqual($0, focused) }) {
-            index = i
-        }
-        let next = windows[(index + 1) % windows.count]
-        Log.window
-            .info("\(app.localizedName ?? "app"): cycling to window \((index + 1) % windows.count)")
+    /// Raises the backmost window. `windows` is front-to-back, so doing this on
+    /// every press steps through all of them in turn (like ⌘`). Picking "the one
+    /// after the focused window" doesn't: raising reorders the list, so it
+    /// bounced between the front two.
+    private func cycle(of _: AXUIElement, windows: [AXUIElement], app: NSRunningApplication) {
+        guard let next = windows.last else { return }
+        Log.window.info("\(app.localizedName ?? "app"): cycling (\(windows.count) windows)")
         app.activate()
         raise(next)
     }
 
     // MARK: - AX window helpers
 
-    /// Standard (non-panel) windows, sorted by on-screen position so cycle order
-    /// is stable even as focusing reorders the z-order-based AX list.
+    /// Standard (non-panel) windows in the AX list's front-to-back order.
     private func standardWindows(of axApp: AXUIElement) -> [AXUIElement]? {
         guard let raw = copyValue(of: axApp, kAXWindowsAttribute) as? [AXUIElement] else {
             return nil
         }
-        let standard = raw.filter { window in
+        return raw.filter { window in
             guard let subrole = copyValue(of: window, kAXSubroleAttribute) as? String else {
                 return true
             }
             return subrole == (kAXStandardWindowSubrole as String)
-        }
-        return standard.sorted { lhs, rhs in
-            let a = position(of: lhs) ?? .zero
-            let b = position(of: rhs) ?? .zero
-            return a.x != b.x ? a.x < b.x : a.y < b.y
         }
     }
 
@@ -240,16 +232,5 @@ final class AXWindowController: WindowSwitching {
 
     private func boolValue(of element: AXUIElement, _ attribute: String) -> Bool {
         (copyValue(of: element, attribute) as? Bool) ?? false
-    }
-
-    private func position(of window: AXUIElement) -> CGPoint? {
-        guard let value = copyValue(of: window, kAXPositionAttribute),
-              CFGetTypeID(value) == AXValueGetTypeID()
-        else {
-            return nil
-        }
-        var point = CGPoint.zero
-        // swiftlint:disable:next force_cast
-        return AXValueGetValue(value as! AXValue, .cgPoint, &point) ? point : nil
     }
 }
