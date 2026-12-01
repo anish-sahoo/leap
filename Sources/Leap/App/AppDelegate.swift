@@ -20,6 +20,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        let hasCompletedOnboarding = FileManager.default
+            .fileExists(atPath: ConfigStore.fileURL.path)
+
         setupStatusItem()
         HotkeyManager.shared.start()
         cheatsheet.onActivateSlot = { [weak self] slot in
@@ -29,14 +32,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cheatsheet.onOpenSettings = { [weak self] in self?.editConfig() }
         cheatsheet.start()
 
-        // Window control needs Accessibility permission; prompt on first launch.
-        if Accessibility.requestIfNeeded() {
+        let isTrusted = Accessibility.isTrusted
+        if Accessibility.shouldRequestOnLaunch(
+            isTrusted: isTrusted,
+            hasCompletedOnboarding: hasCompletedOnboarding
+        ) {
+            _ = Accessibility.requestIfNeeded()
+            Log.app.info("accessibility permission requested")
+        } else if isTrusted {
             Log.app.info("accessibility: granted")
         } else {
-            Log.app
-                .warning(
-                    "accessibility: NOT granted — window switching will not work until you grant it"
-                )
+            Log.app.debug("accessibility not granted; use the menu item to open System Settings")
         }
 
         reload()
