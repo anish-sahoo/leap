@@ -12,7 +12,8 @@ final class HoverButton: NSView {
         self.onClick = onClick
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
         translatesAutoresizingMaskIntoConstraints = false
 
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -49,7 +50,7 @@ final class HoverButton: NSView {
     }
 
     override func mouseEntered(with _: NSEvent) {
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        highlight(0.12)
     }
 
     override func mouseExited(with _: NSEvent) {
@@ -57,11 +58,18 @@ final class HoverButton: NSView {
     }
 
     override func mouseDown(with _: NSEvent) {
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.26).cgColor
+        highlight(0.2)
+    }
+
+    /// Tints with the label color so it reads on both light and dark glass.
+    private func highlight(_ alpha: CGFloat) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(alpha).cgColor
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        highlight(0.12)
         if bounds.contains(convert(event.locationInWindow, from: nil)) {
             onClick()
         }

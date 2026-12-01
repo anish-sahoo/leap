@@ -9,7 +9,7 @@ that keep it that way are very welcome.
 mise run setup    # installs SwiftFormat, SwiftLint, git-cliff + the git hooks
 ```
 
-Requires macOS 14+ and Xcode (Swift 6 toolchain).
+Requires macOS 26+ and Xcode 26+ (Swift 6 toolchain, macOS 26 SDK for Liquid Glass).
 
 ## Tasks
 

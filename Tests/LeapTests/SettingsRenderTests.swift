@@ -10,9 +10,13 @@ struct SettingsRenderTests {
     @Test func renderTabs() throws {
         guard let dir = ProcessInfo.processInfo.environment["LEAP_RENDER_DIR"] else { return }
 
-        let form = SettingsFormView(frame: NSRect(x: 0, y: 0, width: 600, height: 460))
-        form.load(Config.starter)
-        try snapshot(form, to: "\(dir)/settings-form.png")
+        let general = GeneralSettingsView(frame: NSRect(x: 0, y: 0, width: 600, height: 460))
+        general.load(Config.starter)
+        try snapshot(general, to: "\(dir)/settings-general.png")
+
+        let slots = SlotsSettingsView(frame: NSRect(x: 0, y: 0, width: 600, height: 460))
+        slots.load(Config.starter.slots)
+        try snapshot(slots, to: "\(dir)/settings-slots.png")
 
         let toml = TOMLTabView(frame: NSRect(x: 0, y: 0, width: 600, height: 460))
         toml.setText(try ConfigStore.serialize(Config.starter))

@@ -14,6 +14,7 @@ cd "$ROOT"
 
 APP_NAME="Leap"
 BUNDLE_ID="dev.leap.app"
+MIN_MACOS="26.0" # keep in sync with platforms in Package.swift
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
 
@@ -86,7 +87,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
 $ICON_KEY
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
     <!-- Menu-bar-only: no Dock icon -->
     <key>LSUIElement</key><true/>
 </dict>

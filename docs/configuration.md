@@ -2,7 +2,7 @@
 
 Leap reads a TOML file at `~/.config/leap/config.toml`. It's created with a
 starter config on first launch. Edit it by hand, in **Settings…** (menu or
-`⌥,`), or share it with **Import/Export**.
+`⌥ ,`), or share it with **Import/Export**.
 
 The Settings window has two tabs that stay in sync: a **form** editor and a
 **TOML** editor with syntax highlighting. Both validate — invalid TOML (syntax
@@ -37,7 +37,7 @@ target = "/Applications/Google Chrome.app"
 ### Hotkey syntax
 
 `modifier+…+key`, case-insensitive. Modifiers: `alt`/`opt`/`option`,
-`cmd`/`command`, `ctrl`/`control`, `shift`. Keys: digits `0`–`9` (more coming).
+`cmd`/`command`, `ctrl`/`control`, `shift`. Keys: digits `0`–`9`, letters `a`–`z`, and `f1`–`f12`. Slots made in Settings all use the shared modifier picked under General ▸ Hotkey; changing it moves every slot that uses it.
 
 ### Action
 
@@ -109,7 +109,7 @@ delayMs = 150            # debounce before showing (default 150)
 enabled = true           # false disables the overlay entirely (default true)
 ```
 
-The overlay always includes a Settings shortcut (`⌥,`) that opens the config
+The overlay always includes a Settings shortcut (`⌥ ,`) that opens the config
 editor.
 
 ## Notes

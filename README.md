@@ -29,14 +29,15 @@ lighter** as a result: a single small binary that stays out of your way.
     fire-and-forget; the settings dialog handles files, inline bodies via TOML).
 - **Cheat-sheet overlay** — hold the trigger key (default ⌥) to see all bindings;
   entries are clickable. Position/orientation/trigger are configurable.
-- **Settings window** — a form editor, a raw-TOML editor with syntax highlighting
-  and validation, and a live Logs tab (kept in sync).
+- **Settings window** — General and Slots tabs (drag slots to reorder), an
+  Advanced tab (raw-TOML editor with syntax highlighting and validation, config
+  import/export, logs), and an About tab with a link for reporting issues.
 - **Config** at `~/.config/leap/config.toml` with import/export for sharing.
 - **Start-at-login** (`SMAppService`) and `.app` bundling.
 
 ## Requirements
 
-- macOS 14+
+- macOS 26 (Tahoe) or later. Leap is built for the Liquid Glass design.
 - Xcode (Swift 6 toolchain)
 - [mise](https://mise.jdx.dev/) (recommended, for tasks)
 
@@ -64,8 +65,8 @@ mise run open     # build, bundle, and launch Leap.app
 ```
 
 Grant **Accessibility** permission when prompted (needed to control other apps'
-windows), then press `⌥1`–`⌥5`, or hold `⌥` for the cheat sheet. Open **Settings…**
-from the menu bar (or `⌥,`) to edit bindings.
+windows), then press `⌥ 1`–`⌥ 5`, or hold `⌥` for the cheat sheet. Open **Settings…**
+from the menu bar (or `⌥ ,`) to edit bindings.
 
 ## Uninstall
 

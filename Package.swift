@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Leap",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("26.0")], // Liquid Glass
     dependencies: [
         // Logging facade (apple/swift-log). The in-app console is a custom
         // LogHandler backend; see App/Logging.swift.
