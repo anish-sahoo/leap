@@ -16,11 +16,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let positionPopup = NSPopUpButton()
     private let orientationPopup = NSPopUpButton()
     private let delayField = NSTextField()
-    private let enabledCheckbox = NSButton(
-        checkboxWithTitle: "Show on hold",
-        target: nil,
-        action: nil
-    )
+    private let enabledSwitch = NSSwitch()
 
     private let triggers = ["alt", "cmd", "ctrl", "shift"]
     private let positions = [
@@ -58,7 +54,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         positionPopup.selectItem(withTitle: config.cheatsheet?.position ?? "center")
         orientationPopup.selectItem(withTitle: config.cheatsheet?.orientation ?? "vertical")
         delayField.stringValue = String(config.cheatsheet?.delayMs ?? 150)
-        enabledCheckbox.state = (config.cheatsheet?.enabled ?? true) ? .on : .off
+        enabledSwitch.state = (config.cheatsheet?.enabled ?? true) ? .on : .off
         table.reloadData()
     }
 
@@ -68,7 +64,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
             position: positionPopup.titleOfSelectedItem,
             orientation: orientationPopup.titleOfSelectedItem,
             delayMs: Int(delayField.stringValue) ?? 150,
-            enabled: enabledCheckbox.state == .on
+            enabled: enabledSwitch.state == .on
         )
         let custom = terminalCommandField.stringValue.trimmingCharacters(in: .whitespaces)
         return Config(
@@ -86,7 +82,7 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         for popup in [terminalPopup, triggerPopup, positionPopup, orientationPopup] {
             popup.translatesAutoresizingMaskIntoConstraints = false
         }
-        enabledCheckbox.translatesAutoresizingMaskIntoConstraints = false
+        enabledSwitch.translatesAutoresizingMaskIntoConstraints = false
         terminalPopup.addItems(withTitles: TerminalApp.allCases.map(\.rawValue))
         triggerPopup.addItems(withTitles: triggers)
         positionPopup.addItems(withTitles: positions)
@@ -103,9 +99,9 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
             labeled("Custom command", terminalCommandField),
         ])
         let cheatsheetRow = row([
+            labeled("Show cheat sheet", enabledSwitch),
             labeled("Trigger", triggerPopup), labeled("Position", positionPopup),
             labeled("Layout", orientationPopup), labeled("Delay (ms)", delayField),
-            enabledCheckbox,
         ])
 
         let sections: [NSView] = [
@@ -135,6 +131,8 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.rowHeight = 22
         table.target = self
         table.doubleAction = #selector(editSelected)
+        table.registerForDraggedTypes([Self.rowType])
+        table.setDraggingSourceOperationMask(.move, forLocal: true)
         for column in columns {
             let col = NSTableColumn(identifier: .init(column.id))
             col.title = column.title
@@ -262,5 +260,46 @@ final class SettingsFormView: NSView, NSTableViewDataSource, NSTableViewDelegate
         case "target": return slot.action.target ?? slot.action.body ?? ""
         default: return ""
         }
+    }
+}
+
+// MARK: - Drag to reorder
+
+extension SettingsFormView {
+    private static let rowType = NSPasteboard.PasteboardType("dev.leap.slot-row")
+
+    func tableView(_: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
+        let item = NSPasteboardItem()
+        item.setString(String(row), forType: Self.rowType)
+        return item
+    }
+
+    func tableView(
+        _ tableView: NSTableView,
+        validateDrop info: NSDraggingInfo,
+        proposedRow _: Int,
+        proposedDropOperation operation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        guard info.draggingSource as? NSTableView === tableView,
+              operation == .above else { return [] }
+        return .move
+    }
+
+    func tableView(
+        _ tableView: NSTableView,
+        acceptDrop info: NSDraggingInfo,
+        row: Int,
+        dropOperation _: NSTableView.DropOperation
+    ) -> Bool {
+        guard let string = info.draggingPasteboard.pasteboardItems?.first?
+            .string(forType: Self.rowType),
+            let source = Int(string),
+            slots.indices.contains(source)
+        else { return false }
+        let destination = source < row ? row - 1 : row
+        slots.insert(slots.remove(at: source), at: destination)
+        tableView.reloadData()
+        tableView.selectRowIndexes([destination], byExtendingSelection: false)
+        return true
     }
 }
